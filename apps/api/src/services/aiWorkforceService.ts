@@ -61,7 +61,7 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
     async promoteEmployee(orgId: string, employeeKey: string) {
       const employee = aiEmployeeRegistry.get(employeeKey);
       if (!employee) throw new Error(`Unknown AI employee: ${employeeKey}`);
-      if (employee.lifecycle === "deprecated") throw new Error(`AI employee '${employeeKey}' is deprecated and cannot be promoted`);
+      if (await this.getEffectiveLifecycle(orgId, employeeKey) === "deprecated") throw new Error(`AI employee '${employeeKey}' is deprecated and cannot be promoted`);
       const promotedAt = new Date().toISOString();
       await repos.eventBus.publish({
         type: "ai_workforce.employee.promoted",
@@ -86,6 +86,8 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
     async getEffectiveLifecycle(orgId: string, employeeKey: string) {
       const employee = aiEmployeeRegistry.get(employeeKey);
       if (!employee) throw new Error(`Unknown AI employee: ${employeeKey}`);
+
+      if (employee.lifecycle === "deprecated") return "deprecated";
 
       const [promoted, deprecated] = await Promise.all([
         repos.eventLog.listByType("ai_workforce.employee.promoted", 500),
@@ -127,9 +129,11 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
         activated.delete(key);
       }
 
-      return Array.from(activated)
-        .map((key) => aiEmployeeRegistry.get(key))
-        .filter((e): e is AiEmployeeEntry => e != null);
+      const entries = await Promise.all(Array.from(activated).map(async (key) => {
+        const employee = aiEmployeeRegistry.get(key);
+        return employee && await this.getEffectiveLifecycle(orgId, key) === "available" ? employee : null;
+      }));
+      return entries.filter((e): e is AiEmployeeEntry => e != null);
     },
   };
 }
