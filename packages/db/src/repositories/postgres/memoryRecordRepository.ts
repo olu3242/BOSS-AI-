@@ -53,14 +53,14 @@ export function createPostgresMemoryRecordRepository(): MemoryRecordRepository {
     },
     async get(orgId, businessId, ownerType, ownerId, key) {
       const rows = await query<MemoryRecordRow>(
-        `SELECT * FROM memory_records WHERE org_id = $1 AND business_id = $2 AND owner_type = $3 AND owner_id = $4 AND key = $5`,
+        `SELECT * FROM memory_records WHERE org_id = $1 AND business_id = $2 AND owner_type = $3 AND owner_id = $4 AND key = $5 AND (expires_at IS NULL OR expires_at > now())`,
         [orgId, businessId, ownerType, ownerId, key]
       );
       return rows[0] ? toMemoryRecord(rows[0]) : null;
     },
     async listByOwner(orgId, businessId, ownerType, ownerId) {
       const rows = await query<MemoryRecordRow>(
-        `SELECT * FROM memory_records WHERE org_id = $1 AND business_id = $2 AND owner_type = $3 AND owner_id = $4 ORDER BY updated_at DESC`,
+        `SELECT * FROM memory_records WHERE org_id = $1 AND business_id = $2 AND owner_type = $3 AND owner_id = $4 AND (expires_at IS NULL OR expires_at > now()) ORDER BY updated_at DESC`,
         [orgId, businessId, ownerType, ownerId]
       );
       return rows.map(toMemoryRecord);
