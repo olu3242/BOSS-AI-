@@ -10,6 +10,7 @@ export interface AiWorkforceService {
   activateEmployee(orgId: string, employeeKey: string): Promise<{ employeeKey: string; orgId: string; activatedAt: string }>;
   deactivateEmployee(orgId: string, employeeKey: string): Promise<void>;
   listActiveForOrg(orgId: string): Promise<AiEmployeeEntry[]>;
+  isActiveForOrg(orgId: string, employeeKey: string): Promise<boolean>;
   promoteEmployee(orgId: string, employeeKey: string): Promise<{ employeeKey: string; lifecycle: "available"; promotedAt: string }>;
   deprecateEmployee(orgId: string, employeeKey: string): Promise<{ employeeKey: string; lifecycle: "deprecated"; deprecatedAt: string }>;
   getEffectiveLifecycle(orgId: string, employeeKey: string): Promise<AiEmployeeEntry["lifecycle"]>;
@@ -94,6 +95,10 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       return employee.lifecycle;
     },
 
+    async isActiveForOrg(orgId, employeeKey) {
+      return (await this.listActiveForOrg(orgId)).some(employee => employee.key === employeeKey);
+    },
+
     async listActiveForOrg(orgId) {
       const states = await repos.eventLog.listWorkforceLifecycle(orgId);
       const entries: AiEmployeeEntry[] = [];
@@ -103,7 +108,7 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
         if (!state.promoted && employee.lifecycle !== "available") continue;
         const activeAt = Date.parse(state.activatedAt ?? "");
         const inactiveAt = state.deactivatedAt === null ? -Infinity : Date.parse(state.deactivatedAt);
-        if (Number.isFinite(activeAt) && activeAt > inactiveAt) entries.push(employee);
+        if (Number.isFinite(activeAt) && activeAt > inactiveAt) entries.push({ ...employee, lifecycle: "available" });
       }
       return entries;
     },
