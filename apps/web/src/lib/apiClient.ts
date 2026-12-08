@@ -13,38 +13,16 @@ export class ApiClientError extends Error {
   }
 }
 
-/**
- * Returns a bearer token for API calls.
- *
- * In development/demo environments the API exposes a /auth/dev-token route
- * that mints a signed JWT from an org_id (TD-030: no real auth UI yet).
- * In production that route is disabled; set NEXT_PUBLIC_STATIC_TOKEN to a
- * pre-minted service token issued by the real Supabase project instead.
- */
+/** Resolve a verified browser session; server callers must supply their session token. */
 async function getBearerToken(orgId: string): Promise<string> {
-  const staticToken = process.env.NEXT_PUBLIC_STATIC_TOKEN;
-  if (staticToken) return staticToken;
-
-  // In browser context, exchange the session cookie for a BOSS JWT via the
-  // Next.js proxy route which reads requireActiveTenant() server-side.
-  if (typeof window !== "undefined") {
-    const res = await fetch("/api/auth/token");
-    if (!res.ok) throw new Error("Not authenticated");
-    const body = (await res.json()) as { token: string; orgId: string };
-    return body.token;
+  if (typeof window === "undefined") {
+    throw new Error("Server API requests require an explicit authenticated access token");
   }
-
-  // Server-side: mint directly from the known orgId (dev/staging only).
-  const res = await fetch(`${API_BASE_URL}/api/v1/auth/dev-token`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ orgId }),
-  });
-  const body = await res.json();
-  if (!res.ok) {
-    throw new ApiClientError(res.status, body as ApiErrorBody);
-  }
-  return (body as { token: string }).token;
+  const res = await fetch("/api/auth/token", { cache: "no-store" });
+  if (!res.ok) throw new Error("Not authenticated");
+  const body = (await res.json()) as { token: string; orgId: string };
+  if (body.orgId !== orgId || !body.token) throw new Error("Active organization does not match request");
+  return body.token;
 }
 
 async function request<T>(orgId: string, path: string, init?: RequestInit, accessToken?: string): Promise<T> {
