@@ -36,6 +36,30 @@ describe("HTTP transport", () => {
     server.close();
   });
 
+  it("keeps every vendor route disabled by default and rejects unauthenticated activation", async () => {
+    const previous = process.env.BOSS_VENDOR_NETWORK_ENABLED;
+    try {
+      delete process.env.BOSS_VENDOR_NETWORK_ENABLED;
+      const id = "55555555-5555-5555-5555-555555555555";
+      for (const [method, path] of [
+        ["GET", "/vendor-relationships"],
+        ["POST", "/vendor-relationships"],
+        ["POST", "/vendor-relationships/" + id + "/respond"],
+        ["POST", "/vendor-relationships/" + id + "/revoke"],
+      ]) {
+        const res = await fetch(baseUrl + "/api/v1" + path, { method, headers: authHeader });
+        expect(res.status).toBe(503);
+        expect((await res.json()).code).toBe("vendor_network_disabled");
+      }
+      process.env.BOSS_VENDOR_NETWORK_ENABLED = "true";
+      const res = await fetch(baseUrl + "/api/v1/vendor-relationships");
+      expect(res.status).toBe(401);
+    } finally {
+      if (previous === undefined) delete process.env.BOSS_VENDOR_NETWORK_ENABLED;
+      else process.env.BOSS_VENDOR_NETWORK_ENABLED = previous;
+    }
+  });
+
   it("rejects requests with no token", async () => {
     const res = await fetch(`${baseUrl}/api/v1/businesses`, {
       method: "POST",
