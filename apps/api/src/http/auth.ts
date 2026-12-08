@@ -20,8 +20,11 @@ const JWKS: JWTVerifyGetKey | null = supabaseUrl
   : null;
 
 function symmetricSecret(): Uint8Array {
-  const secret = process.env.SUPABASE_JWT_SECRET ?? "dev-only-insecure-secret-do-not-use-in-production";
-  return encoder.encode(secret);
+  const secret = process.env.SUPABASE_JWT_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("JWT verification secret is not configured");
+  }
+  return encoder.encode(secret ?? "dev-only-insecure-secret-do-not-use-in-production");
 }
 
 async function verifyToken(token: string): Promise<Record<string, unknown>> {
@@ -82,8 +85,7 @@ export async function requireOrgId(req: { header(name: string): string | undefin
 /**
  * Verifies the token and enforces a minimum role level.
  * Role claim `role` is stamped by the Supabase custom access-token hook
- * (migration 0047_custom_access_token_hook.sql). Defaults to "viewer" when
- * the claim is absent for backwards compatibility with dev tokens.
+ * (migration 0047_custom_access_token_hook.sql). Missing or unrecognized roles are rejected.
  */
 export async function requireRole(
   req: { header(name: string): string | undefined },
@@ -105,8 +107,11 @@ export async function requireRole(
     throw new ApiError(403, "missing_org_claim", "Token does not carry an org_id claim");
   }
 
-  const rawRole = typeof payload.role === "string" ? payload.role : "owner";
-  const role = (rawRole in ROLE_LEVELS ? rawRole : "owner") as UserRole;
+  const rawRole = payload.role;
+  if (typeof rawRole !== "string" || !Object.prototype.hasOwnProperty.call(ROLE_LEVELS, rawRole)) {
+    throw new ApiError(403, "invalid_role_claim", "Token does not carry a recognized organization role");
+  }
+  const role = rawRole as UserRole;
   if ((ROLE_LEVELS[role] ?? 0) < (ROLE_LEVELS[minRole] ?? 0)) {
     throw new ApiError(403, "insufficient_role", `This action requires role '${minRole}' or higher`);
   }
