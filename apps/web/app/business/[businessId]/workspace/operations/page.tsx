@@ -10,20 +10,21 @@ interface Props {
 export default async function OperationsPage({ params }: Props) {
   const { businessId } = await params;
   const base = `/business/${businessId}/workspace`;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
+  let unavailable = false;
   let workflowCount = 0;
   let aiEmployeeCount = 0;
   try {
     const [executions, employees] = await Promise.all([
-      apiClient.listWorkflowExecutions(orgId, businessId),
-      apiClient.listAiEmployees(orgId),
+      apiClient.listWorkflowExecutions(orgId, businessId, undefined, accessToken),
+      apiClient.listAiEmployees(orgId, accessToken),
     ]);
     workflowCount = executions.length;
     aiEmployeeCount = employees.filter((e) => e.lifecycle === "available").length;
   } catch (err) {
-    void err;
+    unavailable = true;
   }
 
   return (
@@ -42,7 +43,7 @@ export default async function OperationsPage({ params }: Props) {
           <span className="text-2xl">🤖</span>
           <p className="mt-3 font-medium text-neutral-200 group-hover:text-white transition-colors">AI Workforce</p>
           <p className="mt-1 text-sm text-neutral-500">Manage AI employees and lifecycle</p>
-          <p className="mt-3 text-xs text-neutral-600">{aiEmployeeCount} available</p>
+          <p className="mt-3 text-xs text-neutral-600">{unavailable ? "Unavailable" : `${aiEmployeeCount} available`}</p>
           <p className="mt-2 text-xs text-accent font-medium">Open →</p>
         </Link>
 
@@ -63,7 +64,7 @@ export default async function OperationsPage({ params }: Props) {
           <span className="text-2xl">🔀</span>
           <p className="mt-3 font-medium text-neutral-200 group-hover:text-white transition-colors">Workflows</p>
           <p className="mt-1 text-sm text-neutral-500">Define and run business workflows</p>
-          <p className="mt-3 text-xs text-neutral-600">{workflowCount} executions</p>
+          <p className="mt-3 text-xs text-neutral-600">{unavailable ? "Unavailable" : `${workflowCount} executions`}</p>
           <p className="mt-2 text-xs text-accent font-medium">Open →</p>
         </Link>
       </div>
