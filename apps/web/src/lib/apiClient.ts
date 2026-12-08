@@ -67,10 +67,9 @@ export const apiClient = {
     request<{ relationship: VendorRelationship }>(orgId, `/vendor-relationships/${encodeURIComponent(id)}/revoke`, {
       method: "POST"
     }, accessToken),
-  getBusiness: (orgId: string, businessId: string) =>
+  getBusiness: (orgId: string, businessId: string, accessToken?: string) =>
     request<{ id: string; businessName: string; businessType: string; employeeCount: number; locationCount: number; businessHours: string; yearsOperating: number }>(
-      orgId, `/businesses/${businessId}`
-    ),
+      orgId, `/businesses/${businessId}`, undefined, accessToken),
 
   createBusiness: (orgId: string, input: Record<string, unknown>) =>
     request<{ business: { id: string; name: string } }>(orgId, "/businesses", {
@@ -84,7 +83,7 @@ export const apiClient = {
       timeline: Array<{ id: string; type: string; description: string; occurredAt: string }>;
     }>(orgId, `/businesses/${businessId}/mission-control`),
 
-  getWorkspace: (orgId: string, businessId: string) =>
+  getWorkspace: (orgId: string, businessId: string, accessToken?: string) =>
     request<{
       businessId: string;
       workspaceKey: string;
@@ -102,7 +101,7 @@ export const apiClient = {
       };
       loopStatus: { lastRunAt: string | null; activeConstraints: number; activeRecommendations: number };
       assembledAt: string;
-    }>(orgId, `/businesses/${businessId}/workspace`),
+    }>(orgId, `/businesses/${businessId}/workspace`, undefined, accessToken),
 
   getTimeline: (orgId: string, businessId: string) =>
     request<Array<{ id: string; type: string; description: string; occurredAt: string }>>(
@@ -140,7 +139,7 @@ export const apiClient = {
       body: JSON.stringify({}),
     }),
 
-  listRecommendations: (orgId: string, businessId: string) =>
+  listRecommendations: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string;
       title: string;
@@ -154,7 +153,7 @@ export const apiClient = {
       estimatedTimeToValueDays: number;
       confidence: number;
       relatedKpiKeys: string[];
-    }>>(orgId, `/businesses/${businessId}/recommendations`),
+    }>>(orgId, `/businesses/${businessId}/recommendations`, undefined, accessToken),
 
   getRecommendationPriorities: (orgId: string, businessId: string) =>
     request<Array<{
@@ -190,10 +189,9 @@ export const apiClient = {
       orgId, `/mri/${mriId}/responses`
     ),
 
-  getKpis: (orgId: string, businessId: string) =>
+  getKpis: (orgId: string, businessId: string, accessToken?: string) =>
     request<{ readings: Array<{ kpiKey: string; label: string; value: number | null; unit: string; trend: string | null }>; measuredAt: string }>(
-      orgId, `/businesses/${businessId}/kpis`
-    ),
+      orgId, `/businesses/${businessId}/kpis`, undefined, accessToken),
 
   getRootCause: (orgId: string, businessId: string) =>
     request<{
@@ -203,10 +201,9 @@ export const apiClient = {
       detectedAt: string;
     }>(orgId, `/businesses/${businessId}/rootcause`),
 
-  getConstraints: (orgId: string, businessId: string) =>
+  getConstraints: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ id: string; constraintKey: string; status: string; severity: string; description: string }>>(
-      orgId, `/businesses/${businessId}/constraints`
-    ),
+      orgId, `/businesses/${businessId}/constraints`, undefined, accessToken),
 
   getDecisions: (orgId: string, businessId: string) =>
     request<Array<{ id: string; objective: string; status: string; confidenceScore: number; decisionType: string }>>(
@@ -427,7 +424,7 @@ export const apiClient = {
     ),
 
   // Org-level business list
-  listBusinesses: (orgId: string) =>
+  listBusinesses: (orgId: string, accessToken?: string) =>
     request<Array<{
       id: string;
       businessName: string;
@@ -436,16 +433,15 @@ export const apiClient = {
       locationCount: number;
       yearsOperating: number;
       health: { overallScore: number; generatedAt: string } | null;
-    }>>(orgId, "/businesses"),
+    }>>(orgId, "/businesses", undefined, accessToken),
 
   // Health history for sparkline (last N scores)
-  getHealthHistory: (orgId: string, businessId: string) =>
+  getHealthHistory: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ score: number; generatedAt: string }>>(
-      orgId, `/businesses/${businessId}/health/history`
-    ),
+      orgId, `/businesses/${businessId}/health/history`, undefined, accessToken),
 
   // Jobs
-  listJobs: (orgId: string, businessId: string) =>
+  listJobs: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string; title: string; description: string | null;
       status: string; priority: string; customerId: string | null;
@@ -453,7 +449,7 @@ export const apiClient = {
       startedAt: string | null; completedAt: string | null;
       estimatedDurationMinutes: number | null; location: string | null;
       tags: string[]; createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/jobs`),
+    }>>(orgId, `/businesses/${businessId}/jobs`, undefined, accessToken),
 
   createJob: (orgId: string, businessId: string, input: {
     title: string; description?: string | null; customerId?: string | null;
