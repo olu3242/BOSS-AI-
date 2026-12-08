@@ -38,8 +38,8 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       if (!employee) {
         throw new Error(`Unknown AI employee: ${employeeKey}`);
       }
-      if (employee.lifecycle === "deprecated") {
-        throw new Error(`AI employee '${employeeKey}' is deprecated and cannot be activated`);
+      if (await this.getEffectiveLifecycle(orgId, employeeKey) !== "available") {
+        throw new Error(`AI employee '${employeeKey}' is not available for activation`);
       }
       const activatedAt = new Date().toISOString();
       await repos.eventBus.publish({
