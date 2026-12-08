@@ -5,14 +5,14 @@ import BusinessListClient from "./BusinessListClient";
 export const metadata = { title: "Businesses" };
 
 export default async function BusinessesPage() {
-  const { organization } = await requireActiveTenant("/auth/sign-in");
+  const { organization, accessToken } = await requireActiveTenant("/auth/sign-in");
   const orgId = organization.id;
 
   let businesses = null;
   let error: string | null = null;
 
   try {
-    businesses = await apiClient.listBusinesses(orgId);
+    businesses = await apiClient.listBusinesses(orgId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load businesses.";
   }
