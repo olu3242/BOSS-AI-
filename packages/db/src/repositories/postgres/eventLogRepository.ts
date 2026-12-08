@@ -37,10 +37,10 @@ export function createPostgresEventLogRepository(): EventLogRepository {
       return toEntry(rows[0]!);
     },
 
-    async listByType(type, limit = 100, payloadOrgId) {
+    async listByType(type, limit = 100, payloadOrgId, employeeKey) {
       const rows = await query<EventLogRow>(
-        `SELECT * FROM event_log WHERE type = $1 AND ($3::text IS NULL OR payload->>'orgId' = $3) ORDER BY occurred_at DESC LIMIT $2`,
-        [type, limit, payloadOrgId ?? null]
+        `SELECT * FROM event_log WHERE type = $1 AND ($3::text IS NULL OR payload->>'orgId' = $3) AND ($4::text IS NULL OR payload->>'employeeKey' = $4) ORDER BY occurred_at DESC LIMIT $2`,
+        [type, limit, payloadOrgId ?? null, employeeKey ?? null]
       );
       return rows.map(toEntry);
     },
