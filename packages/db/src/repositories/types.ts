@@ -591,7 +591,16 @@ export interface EventLogEntry {
   createdAt: string;
 }
 
+export interface WorkforceLifecycleState {
+  employeeKey: string;
+  promoted: boolean;
+  deprecated: boolean;
+  activatedAt: string | null;
+  deactivatedAt: string | null;
+}
+
 export interface EventLogRepository {
+  listWorkforceLifecycle(orgId: string): Promise<WorkforceLifecycleState[]>;
   append(entry: Omit<EventLogEntry, "id" | "createdAt">): Promise<EventLogEntry>;
   listByType(type: string, limit?: number, payloadOrgId?: string, employeeKey?: string): Promise<EventLogEntry[]>;
   listByOrgId(orgId: string, limit?: number): Promise<EventLogEntry[]>;
