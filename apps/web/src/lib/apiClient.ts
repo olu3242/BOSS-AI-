@@ -193,22 +193,22 @@ export const apiClient = {
     request<{ readings: Array<{ kpiKey: string; label: string; value: number | null; unit: string; trend: string | null }>; measuredAt: string }>(
       orgId, `/businesses/${businessId}/kpis`, undefined, accessToken),
 
-  getRootCause: (orgId: string, businessId: string) =>
+  getRootCause: (orgId: string, businessId: string, accessToken?: string) =>
     request<{
       chains: Array<{ rootCauseKey: string; rootCauseLabel: string; severity: string; affectedKpiKeys: string[]; recommendedActions: string[]; confidence: number }>;
       primaryRootCause: string | null;
       summary: string;
       detectedAt: string;
-    }>(orgId, `/businesses/${businessId}/rootcause`),
+    }>(orgId, `/businesses/${businessId}/rootcause`, undefined, accessToken),
 
   getConstraints: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ id: string; constraintKey: string; status: string; severity: string; description: string }>>(
       orgId, `/businesses/${businessId}/constraints`, undefined, accessToken),
 
-  getDecisions: (orgId: string, businessId: string) =>
+  getDecisions: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ id: string; objective: string; status: string; confidenceScore: number; decisionType: string }>>(
       orgId, `/businesses/${businessId}/decisions`
-    ),
+    , undefined, accessToken),
 
   submitFeedback: (orgId: string, input: { message: string; businessId?: string; pageUrl?: string; category?: string }) =>
     request<{ feedbackId: string; status: string }>(orgId, "/support/feedback", {
@@ -232,15 +232,15 @@ export const apiClient = {
   getFlags: () =>
     fetch(`${API_BASE_URL}/api/v1/flags`).then((r) => r.json() as Promise<Record<string, boolean>>),
 
-  getIntegrations: (orgId: string, businessId: string) =>
+  getIntegrations: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ providerKey: string; status: string; connectedAt: string | null }>>(
       orgId, `/businesses/${businessId}/integrations`
-    ),
+    , undefined, accessToken),
 
-  getToolExecutions: (orgId: string, businessId: string) =>
+  getToolExecutions: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{ id: string; providerKey: string; toolKey: string; status: string; startedAt: string; completedAt: string | null }>>(
       orgId, `/businesses/${businessId}/tools/executions`
-    ),
+    , undefined, accessToken),
 
   // Customer OS
   listCustomers: (orgId: string, businessId: string, query?: string) => {
@@ -324,7 +324,7 @@ export const apiClient = {
     ),
 
   // Workflow executions
-  listWorkflowExecutions: (orgId: string, businessId: string, status?: string) => {
+  listWorkflowExecutions: (orgId: string, businessId: string, status?: string, accessToken?: string) => {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     return request<Array<{
       id: string;
@@ -335,7 +335,7 @@ export const apiClient = {
       completedAt: string | null;
       durationMs: number | null;
       errorMessage: string | null;
-    }>>(orgId, `/businesses/${businessId}/workflows/executions${qs}`);
+    }>>(orgId, `/businesses/${businessId}/workflows/executions${qs}`, undefined, accessToken);
   },
 
   getWorkflowExecution: (orgId: string, businessId: string, executionId: string) =>
@@ -396,7 +396,7 @@ export const apiClient = {
     }>>(orgId, `/businesses/${businessId}/workflows/dead-letters`),
 
   // Scenarios
-  listScenarios: (orgId: string, businessId: string) =>
+  listScenarios: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string;
       name: string;
@@ -410,7 +410,7 @@ export const apiClient = {
       keyAssumptions: string[];
       kpiProjections: Array<{ kpiKey: string; label: string; currentValue: number | null; projectedValue: number | null; unit: string }>;
       createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/scenarios`),
+    }>>(orgId, `/businesses/${businessId}/scenarios`, undefined, accessToken),
 
   createScenario: (orgId: string, businessId: string, input: {
     name: string;
@@ -638,11 +638,11 @@ export const apiClient = {
     }>(orgId, "/dashboard", undefined, accessToken),
 
   // AI Workforce
-  listAiEmployees: (orgId: string) =>
+  listAiEmployees: (orgId: string, accessToken?: string) =>
     request<Array<{
       key: string; label: string; description: string; mission: string;
       capabilities: string[]; lifecycle: string; kpis: string[];
-    }>>(orgId, "/ai-workforce"),
+    }>>(orgId, "/ai-workforce", undefined, accessToken),
 
   promoteEmployee: (orgId: string, employeeKey: string) =>
     request<{ employeeKey: string; lifecycle: "available"; promotedAt: string }>(
