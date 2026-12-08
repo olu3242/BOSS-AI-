@@ -13,14 +13,15 @@ export interface VendorRelationshipRow {
 
 export function createPostgresVendorRelationshipRepository() {
   return {
-    async listForActor(actorId: string, orgId: string) {
+    async listForActor(actorId: string, orgId: string, limit = 50, offset = 0) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200 || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid pagination");
       return query<VendorRelationshipRow>(
         `SELECT r.* FROM public.vendor_relationships r
          WHERE (r.buyer_org_id=$2 OR r.vendor_org_id=$2)
          AND EXISTS (SELECT 1 FROM public.organization_memberships
            WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin'))
-         ORDER BY r.created_at DESC, r.id DESC LIMIT 200`,
-        [actorId, orgId]
+         ORDER BY r.created_at DESC, r.id DESC LIMIT $3 OFFSET $4`,
+        [actorId, orgId, limit, offset]
       );
     },
     async invite(actorId: string, buyerOrgId: string, vendorOrgId: string) {
