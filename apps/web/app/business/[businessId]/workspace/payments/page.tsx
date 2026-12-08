@@ -8,7 +8,7 @@ interface Props {
 
 export default async function PaymentsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let payments: Awaited<ReturnType<typeof apiClient.listPayments>> = [];
@@ -17,8 +17,8 @@ export default async function PaymentsPage({ params }: Props) {
 
   try {
     [payments, invoices] = await Promise.all([
-      apiClient.listPayments(orgId, businessId),
-      apiClient.listInvoices(orgId, businessId),
+      apiClient.listPayments(orgId, businessId, accessToken),
+      apiClient.listInvoices(orgId, businessId, accessToken),
     ]);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load payments";
