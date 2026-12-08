@@ -183,7 +183,7 @@ export function createSchedulerService(
       const all = businessId
         ? await repos.schedulerJobs.listByBusiness(orgId, businessId)
         : await repos.schedulerJobs.listDuePending(nowIso());
-      return all.filter((j) => j.state === "pending");
+      return all.filter((j) => j.orgId === orgId && j.state === "pending");
     },
 
     async runDue() {
