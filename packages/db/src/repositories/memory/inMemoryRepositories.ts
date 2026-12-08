@@ -942,6 +942,23 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
       entries.push(entry);
       return entry;
     },
+    async listWorkforceLifecycle(orgId) {
+      const states = new Map<string, { employeeKey: string; promoted: boolean; deprecated: boolean; activatedAt: string | null; deactivatedAt: string | null }>();
+      for (const e of entries) {
+        if (e.payload.orgId !== orgId || (e.orgId !== null && e.orgId !== orgId)) continue;
+        const key = e.payload.employeeKey;
+        if (typeof key !== "string" || !key) continue;
+        if (!["ai_workforce.employee.promoted", "ai_workforce.employee.deprecated", "ai_workforce.employee.activated", "ai_workforce.employee.deactivated"].includes(e.type)) continue;
+        const s = states.get(key) ?? { employeeKey: key, promoted: false, deprecated: false, activatedAt: null, deactivatedAt: null };
+        if (e.type === "ai_workforce.employee.promoted") s.promoted = true;
+        if (e.type === "ai_workforce.employee.deprecated") s.deprecated = true;
+        const at = new Date(e.occurredAt).toISOString();
+        if (e.type === "ai_workforce.employee.activated" && (!s.activatedAt || at > s.activatedAt)) s.activatedAt = at;
+        if (e.type === "ai_workforce.employee.deactivated" && (!s.deactivatedAt || at > s.deactivatedAt)) s.deactivatedAt = at;
+        states.set(key, s);
+      }
+      return [...states.values()];
+    },
     async listByType(type, limit = 100, payloadOrgId, employeeKey) {
       return entries.filter((e) => e.type === type && (payloadOrgId === undefined || e.payload.orgId === payloadOrgId) && (employeeKey === undefined || e.payload.employeeKey === employeeKey)).slice(-limit).reverse();
     },
