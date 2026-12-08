@@ -1,4 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { createAiWorkforceService } from "../services/aiWorkforceService.js";
+import { runAiEmployeeInference } from "@boss/mcp";
+
+vi.mock("@boss/mcp", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@boss/mcp")>(),
+  runAiEmployeeInference: vi.fn(),
+}));
+beforeEach(() => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.mocked(runAiEmployeeInference).mockResolvedValue({ reasoning: "Test inference", enrichedInput: { to: "customer@example.com", subject: "Following up", body: "Just checking in!" }, confidence: "high" } as Awaited<ReturnType<typeof runAiEmployeeInference>>);
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 import { aiEmployeeRegistry } from "@boss/registries";
 import { createInMemoryContainer } from "../container.js";
 import { createBusinessProfileService } from "../services/businessProfileService.js";
@@ -47,6 +59,7 @@ describe("AI Employee runtime", () => {
       businessHours: "Mon-Fri 8am-5pm",
     });
 
+    await createAiWorkforceService(repos).activateEmployee(ORG_ID, "test_available_employee");
     await toolFabric.connectIntegration(ORG_ID, business.id, "smtp");
     await toolFabric.setPermission(ORG_ID, business.id, {
       toolKey: "tool_send_email",
@@ -130,6 +143,7 @@ describe("AI Employee runtime", () => {
       businessHours: "Mon-Fri 8am-5pm",
     });
 
+    await createAiWorkforceService(repos).activateEmployee(ORG_ID, "test_limited_employee");
     const events: string[] = [];
     repos.eventBus.subscribe("ai_employee.escalation.triggered", (event) => events.push(event.type));
 
