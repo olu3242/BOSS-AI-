@@ -113,18 +113,20 @@ export async function requireRole(
     throw new ApiError(401, "invalid_token", "Token signature is invalid or expired");
   }
 
-  const orgId = payload.org_id;
-  if (typeof orgId !== "string" || orgId.length === 0) {
+  const claimedOrgId = payload.org_id;
+  const orgId = typeof claimedOrgId === "string" && claimedOrgId.length > 0 ? claimedOrgId : req.header("x-organization-id");
+  if (!orgId) {
     throw new ApiError(403, "missing_org_claim", "Token does not carry an org_id claim");
   }
 
-  const rawRole = payload.role;
+  const nativeMembership = !claimedOrgId ? await requireActiveMembership(payload, orgId) : null;
+  const rawRole = nativeMembership ? nativeMembership.role : payload.role;
   if (typeof rawRole !== "string" || !Object.prototype.hasOwnProperty.call(ROLE_LEVELS, rawRole)) {
     throw new ApiError(403, "invalid_role_claim", "Token does not carry a recognized organization role");
   }
   let role = rawRole as UserRole;
   if (process.env.NODE_ENV === "production") {
-    const membership = await requireActiveMembership(payload, orgId);
+    const membership = nativeMembership ?? await requireActiveMembership(payload, orgId);
     if (!Object.prototype.hasOwnProperty.call(ROLE_LEVELS, membership.role)) {
       throw new ApiError(403, "invalid_membership_role", "Organization membership role is invalid");
     }
