@@ -203,3 +203,18 @@ export function requireCronSecret(
     throw new ApiError(401, "invalid_cron_secret", "Invalid CRON_SECRET");
   }
 }
+
+/** Vendor mutations require a verified subject and live membership in every environment. */
+export async function requireVendorActor(req: { header(name: string): string | undefined }): Promise<{ userId: string; orgId: string }> {
+  const header = req.header("authorization");
+  if (!header?.startsWith("Bearer ")) throw new ApiError(401, "missing_token", "Bearer token required");
+  let payload: Record<string, unknown>;
+  try { payload = await verifyToken(header.slice(7)); }
+  catch { throw new ApiError(401, "invalid_token", "Invalid token"); }
+  const orgId = typeof payload.org_id === "string" ? payload.org_id : req.header("x-organization-id");
+  if (!orgId) throw new ApiError(403, "missing_tenant_context", "Organization required");
+  const membership = await requireActiveMembership(payload, orgId);
+  if (membership.role !== "owner" && membership.role !== "admin") throw new ApiError(403, "insufficient_role", "Administrator required");
+  if (payload.org_id && payload.role !== "owner" && payload.role !== "admin") throw new ApiError(403, "insufficient_role", "Administrator token required");
+  return { userId: payload.sub as string, orgId };
+}
