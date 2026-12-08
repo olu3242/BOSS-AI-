@@ -136,6 +136,27 @@ describe("Core harmonization regressions", () => {
     await expect(svc.activateEmployee("org-a", employee.key)).rejects.toThrow();
   });
 
+  it("executes persisted workflow after scheduler reconstruction", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "completed" });
+    const loop = { execute } as unknown as LoopRuntimeService;
+    const steps = [{ stepKey: "persisted", taskType: "tool" as const, input: {} }];
+    await createSchedulerService(repos, loop, new Map()).scheduleImmediate("org-a", "biz-a", "restart", steps);
+    await createSchedulerService(repos, loop, new Map()).runDue();
+    expect(execute).toHaveBeenCalledWith("org-a", "biz-a", "restart", steps);
+  });
+
+  it("allows only one concurrent worker to execute a pending job", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "completed" });
+    const loop = { execute } as unknown as LoopRuntimeService;
+    const first = createSchedulerService(repos, loop, new Map());
+    const second = createSchedulerService(repos, loop, new Map());
+    await first.scheduleImmediate("org-a", "biz-a", "concurrent", []);
+    await Promise.all([first.runDue(), second.runDue()]);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
