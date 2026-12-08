@@ -8,14 +8,14 @@ interface Props {
 
 export default async function InvoicesPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let invoices: Awaited<ReturnType<typeof apiClient.listInvoices>> = [];
   let error: string | null = null;
 
   try {
-    invoices = await apiClient.listInvoices(orgId, businessId);
+    invoices = await apiClient.listInvoices(orgId, businessId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load invoices";
   }
