@@ -14,6 +14,16 @@ import { isParallelGroup } from "./ports.js";
 import type { TaskHandlerRegistry } from "./taskHandlerRegistry.js";
 import { assertTransition } from "./stateMachine.js";
 
+function bindSteps(orgId: string, businessId: string, steps: StepEntry[]): StepEntry[] {
+  const bind = (step: StepSpec): StepSpec => {
+    for (const [key, expected] of [["orgId", orgId], ["businessId", businessId]] as const) {
+      if (step.input[key] !== undefined && step.input[key] !== expected) throw new Error("Workflow step tenant context mismatch");
+    }
+    return { ...step, input: { ...step.input, orgId, businessId } };
+  };
+  return steps.map(entry => isParallelGroup(entry) ? { ...entry, steps: entry.steps.map(bind) } : bind(entry));
+}
+
 const DEFAULT_MAX_RETRIES = 0;
 export const CHECKPOINT_SENTINEL = "__CHECKPOINT_PENDING__";
 
@@ -134,6 +144,7 @@ export function createLoopRuntime(ports: LoopRuntimePorts, handlers: TaskHandler
 
   return {
     async execute(orgId, businessId, workflowKey, steps) {
+      steps = bindSteps(orgId, businessId, steps);
       let execution = await ports.workflowExecutions.create({
         orgId,
         businessId,
@@ -161,6 +172,8 @@ export function createLoopRuntime(ports: LoopRuntimePorts, handlers: TaskHandler
     async resume(orgId, businessId, executionId, steps) {
       const execution = await ports.workflowExecutions.findById(orgId, executionId);
       if (!execution) throw new Error(`WorkflowExecution ${executionId} not found`);
+      if (execution.businessId !== businessId) throw new Error("Workflow execution business context mismatch");
+      steps = bindSteps(orgId, businessId, steps);
       if (execution.state !== "waiting") throw new Error(`Cannot resume execution in state "${execution.state}"`);
 
       const resumedExecution = await ports.workflowExecutions.updateState(
