@@ -1,0 +1,54 @@
+import { query } from "../../client.js";
+
+export interface VendorRelationshipRow {
+  id: string;
+  buyer_org_id: string;
+  vendor_org_id: string;
+  status: "pending" | "active" | "declined" | "revoked";
+  invited_by: string;
+  accepted_by: string | null;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+export function createPostgresVendorRelationshipRepository() {
+  return {
+    async invite(actorId: string, buyerOrgId: string, vendorOrgId: string) {
+      const rows = await query<VendorRelationshipRow>(
+        `INSERT INTO public.vendor_relationships (buyer_org_id, vendor_org_id, invited_by)
+         SELECT $2, $3, $1
+         WHERE $2::uuid <> $3::uuid AND EXISTS (
+           SELECT 1 FROM public.organization_memberships
+           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin')
+         )
+         ON CONFLICT (buyer_org_id, vendor_org_id) DO NOTHING RETURNING *`,
+        [actorId, buyerOrgId, vendorOrgId]
+      );
+      return rows[0] ?? null;
+    },
+    async respond(actorId: string, vendorOrgId: string, relationshipId: string, accept: boolean) {
+      const rows = await query<VendorRelationshipRow>(
+        `UPDATE public.vendor_relationships SET status=CASE WHEN $4::boolean THEN 'active' ELSE 'declined' END,
+           accepted_by=CASE WHEN $4::boolean THEN $1 ELSE NULL END,
+           accepted_at=CASE WHEN $4::boolean THEN now() ELSE NULL END, updated_at=now()
+         WHERE id=$3 AND vendor_org_id=$2 AND status='pending' AND EXISTS (
+           SELECT 1 FROM public.organization_memberships
+           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin')
+         ) RETURNING *`,
+        [actorId, vendorOrgId, relationshipId, accept]
+      );
+      return rows[0] ?? null;
+    },
+    async revoke(actorId: string, orgId: string, relationshipId: string) {
+      const rows = await query<VendorRelationshipRow>(
+        `UPDATE public.vendor_relationships SET status='revoked', revoked_at=now(), updated_at=now()
+         WHERE id=$3 AND (buyer_org_id=$2 OR vendor_org_id=$2) AND status IN ('pending','active')
+         AND EXISTS (SELECT 1 FROM public.organization_memberships
+           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin'))
+         RETURNING *`,
+        [actorId, orgId, relationshipId]
+      );
+      return rows[0] ?? null;
+    },
+  };
+}
