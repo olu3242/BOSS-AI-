@@ -130,7 +130,7 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? 1,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
@@ -151,7 +151,7 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? 1,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
@@ -171,7 +171,7 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? null,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
@@ -194,7 +194,8 @@ export function createSchedulerService(
       for (const candidate of due) {
         const job = await repos.schedulerJobs.claimDue(candidate.orgId, candidate.id, nowIso());
         if (!job) continue;
-        const steps = workflowStepRegistry.get(scopedKey(job.orgId, job.businessId, job.workflowKey));
+        const snapshot = job.payload.__bossScheduledSteps;
+        const steps = Array.isArray(snapshot) ? snapshot as StepEntry[] : undefined;
         if (!steps) {
           await repos.schedulerJobs.updateState(job.orgId, job.id, "failed", {
             errorMessage: `No steps registered for workflow key "${job.workflowKey}"`,
