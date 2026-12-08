@@ -11,15 +11,15 @@ interface Props {
 
 export default async function AutomationPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
   let integrations;
   let executions;
 
   try {
     [integrations, executions] = await Promise.all([
-      apiClient.getIntegrations(orgId, businessId),
-      apiClient.getToolExecutions(orgId, businessId),
+      apiClient.getIntegrations(orgId, businessId, accessToken),
+      apiClient.getToolExecutions(orgId, businessId, accessToken),
     ]);
   } catch (error) {
     const message = error instanceof ApiClientError ? error.body.message : "Failed to load automation data.";
