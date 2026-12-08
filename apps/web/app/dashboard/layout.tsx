@@ -41,13 +41,18 @@ export default async function DashboardLayout({
           <Link href="/dashboard" className="font-display text-xl tracking-tight hover:text-accent transition-colors">
             BOSS
           </Link>
-          <nav className="flex gap-1">
+          <nav className="flex flex-wrap gap-1">
             <Link href="/dashboard" className="rounded px-3 py-1.5 text-sm text-text-muted transition-colors hover:bg-elevated hover:text-text-primary">
               Dashboard
             </Link>
             <Link href="/businesses" className="rounded px-3 py-1.5 text-sm text-text-muted transition-colors hover:bg-elevated hover:text-text-primary">
               Businesses
             </Link>
+            {process.env.BOSS_VENDOR_NETWORK_ENABLED === "true" && (
+              <Link href="/vendors" className="rounded px-3 py-1.5 text-sm text-text-muted transition-colors hover:bg-elevated hover:text-text-primary">
+                Business Network
+              </Link>
+            )}
             <Link href="/marketplace" className="rounded px-3 py-1.5 text-sm text-text-muted transition-colors hover:bg-elevated hover:text-text-primary">
               Marketplace
             </Link>
