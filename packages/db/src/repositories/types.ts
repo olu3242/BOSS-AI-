@@ -593,7 +593,7 @@ export interface EventLogEntry {
 
 export interface EventLogRepository {
   append(entry: Omit<EventLogEntry, "id" | "createdAt">): Promise<EventLogEntry>;
-  listByType(type: string, limit?: number): Promise<EventLogEntry[]>;
+  listByType(type: string, limit?: number, payloadOrgId?: string): Promise<EventLogEntry[]>;
   listByOrgId(orgId: string, limit?: number): Promise<EventLogEntry[]>;
   listByCorrelationId(correlationId: string): Promise<EventLogEntry[]>;
   listSince(since: string, limit?: number): Promise<EventLogEntry[]>;
