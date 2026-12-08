@@ -11,7 +11,7 @@ interface Props {
 
 export default async function IntelligencePage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
   let kpis;
   let rootCause;
@@ -19,9 +19,9 @@ export default async function IntelligencePage({ params }: Props) {
 
   try {
     [kpis, rootCause, decisions] = await Promise.all([
-      apiClient.getKpis(orgId, businessId),
-      apiClient.getRootCause(orgId, businessId).catch(() => null),
-      apiClient.getDecisions(orgId, businessId),
+      apiClient.getKpis(orgId, businessId, accessToken),
+      apiClient.getRootCause(orgId, businessId, accessToken).catch(() => null),
+      apiClient.getDecisions(orgId, businessId, accessToken),
     ]);
   } catch (error) {
     const message = error instanceof ApiClientError ? error.body.message : "Failed to load intelligence data.";
