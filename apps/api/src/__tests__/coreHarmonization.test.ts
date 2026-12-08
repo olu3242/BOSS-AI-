@@ -62,6 +62,30 @@ describe("Core harmonization regressions", () => {
     await expect(svc.deactivateEmployee("org-a", "nonexistent-agent")).rejects.toThrow("Unknown");
   });
 
+  it("restores active visibility after a later reactivation", async () => {
+    const repos = createInMemoryContainer();
+    const svc = createAiWorkforceService(repos);
+    const employee = svc.listByLifecycle("available")[0]!;
+    for (const [type, occurredAt] of [
+      ["ai_workforce.employee.activated", "2026-01-01T00:00:00Z"],
+      ["ai_workforce.employee.deactivated", "2026-01-01T00:00:01Z"],
+      ["ai_workforce.employee.activated", "2026-01-01T00:00:02Z"],
+    ] as const) {
+      await repos.eventBus.publish({ type, occurredAt, payload: { orgId: "org-a", employeeKey: employee.key } });
+    }
+    expect((await svc.listActiveForOrg("org-a")).map(e => e.key)).toContain(employee.key);
+  });
+
+  it("prefers deactivation on equal timestamps", async () => {
+    const repos = createInMemoryContainer();
+    const svc = createAiWorkforceService(repos);
+    const employee = svc.listByLifecycle("available")[0]!;
+    for (const type of ["ai_workforce.employee.deactivated", "ai_workforce.employee.activated"]) {
+      await repos.eventBus.publish({ type, occurredAt: "2026-01-01T00:00:00Z", payload: { orgId: "org-a", employeeKey: employee.key } });
+    }
+    expect((await svc.listActiveForOrg("org-a")).map(e => e.key)).not.toContain(employee.key);
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
