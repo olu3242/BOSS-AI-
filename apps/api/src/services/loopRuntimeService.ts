@@ -54,8 +54,8 @@ export function createLoopRuntimeService(
     } & Record<string, unknown>;
 
     try {
-      if (await workforce.getEffectiveLifecycle(orgId, employeeKey) === "deprecated") {
-        return { output: null, errorMessage: "AI employee is deprecated for this organization" };
+      if (!(await workforce.listActiveForOrg(orgId)).some(e => e.key === employeeKey)) {
+        return { output: null, errorMessage: "AI employee is not active for this organization" };
       }
       // Pre-flight: policy decision (escalate before inference if policy says so)
       const decision = decideAiEmployeeAction({ employeeKey, capabilityKey, requestedBy, input: rest });
@@ -83,8 +83,8 @@ export function createLoopRuntimeService(
         return { output: null, errorMessage: result.escalationReason ?? "Escalated by AI employee" };
       }
 
-      if (await workforce.getEffectiveLifecycle(orgId, employeeKey) === "deprecated") {
-        return { output: null, errorMessage: "AI employee was deprecated before tool execution" };
+      if (!(await workforce.listActiveForOrg(orgId)).some(e => e.key === employeeKey)) {
+        return { output: null, errorMessage: "AI employee is no longer active before tool execution" };
       }
       const execution = await toolFabric.requestTool(orgId, businessId, {
         ...decision.toolRequest,
