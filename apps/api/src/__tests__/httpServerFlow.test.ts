@@ -49,7 +49,8 @@ describe("HTTP transport", () => {
       ]) {
         const res = await fetch(baseUrl + "/api/v1" + path, { method, headers: authHeader });
         expect(res.status).toBe(503);
-        expect((await res.json()).code).toBe("vendor_network_disabled");
+        const body = (await res.json()) as { code: string };
+        expect(body.code).toBe("vendor_network_disabled");
       }
       process.env.BOSS_VENDOR_NETWORK_ENABLED = "true";
       const res = await fetch(baseUrl + "/api/v1/vendor-relationships");
