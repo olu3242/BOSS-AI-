@@ -938,6 +938,17 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
   const now = () => new Date().toISOString();
   return {
     async append(input) {
+      const lifecycleTypes = ["ai_workforce.employee.activated", "ai_workforce.employee.deactivated", "ai_workforce.employee.promoted", "ai_workforce.employee.deprecated"];
+      if (lifecycleTypes.includes(input.type)) {
+        const org = input.payload.orgId;
+        const employee = input.payload.employeeKey;
+        if (typeof org !== "string" || !org || typeof employee !== "string" || !employee) throw new Error("Invalid workforce lifecycle identity");
+        if (input.orgId != null && input.orgId !== org) throw new Error("Workforce lifecycle tenant mismatch");
+        if (["ai_workforce.employee.activated", "ai_workforce.employee.promoted"].includes(input.type) &&
+            entries.some(e => e.type === "ai_workforce.employee.deprecated" && e.payload.orgId === org && e.payload.employeeKey === employee)) {
+          throw new Error("Deprecated workforce employee cannot be activated or promoted");
+        }
+      }
       const entry: EventLogEntry = {
         id: randomUUID(),
         ...input,
