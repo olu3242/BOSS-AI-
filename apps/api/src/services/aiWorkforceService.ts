@@ -87,41 +87,25 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
     async getEffectiveLifecycle(orgId: string, employeeKey: string) {
       const employee = aiEmployeeRegistry.get(employeeKey);
       if (!employee) throw new Error(`Unknown AI employee: ${employeeKey}`);
-
       if (employee.lifecycle === "deprecated") return "deprecated";
-
-      const [promoted, deprecated] = await Promise.all([
-        repos.eventLog.listByType("ai_workforce.employee.promoted", 1, orgId, employeeKey),
-        repos.eventLog.listByType("ai_workforce.employee.deprecated", 1, orgId, employeeKey),
-      ]);
-
-      const forEmployee = (events: typeof promoted) =>
-        events.filter(
-          (e) =>
-            (e.payload as { orgId?: string; employeeKey?: string }).orgId === orgId &&
-            (e.payload as { employeeKey?: string }).employeeKey === employeeKey,
-        );
-
-      const wasPromoted = forEmployee(promoted).length > 0;
-      const wasDeprecated = forEmployee(deprecated).length > 0;
-
-      if (wasDeprecated) return "deprecated";
-      if (wasPromoted) return "available";
+      const state = (await repos.eventLog.listWorkforceLifecycle(orgId)).find(s => s.employeeKey === employeeKey);
+      if (state?.deprecated) return "deprecated";
+      if (state?.promoted) return "available";
       return employee.lifecycle;
     },
 
     async listActiveForOrg(orgId) {
-      const entries = await Promise.all(aiEmployeeRegistry.list().map(async (employee) => {
-        const [activated, deactivated] = await Promise.all([
-          repos.eventLog.listByType("ai_workforce.employee.activated", 1, orgId, employee.key),
-          repos.eventLog.listByType("ai_workforce.employee.deactivated", 1, orgId, employee.key),
-        ]);
-        const activeAt = Date.parse(activated[0]?.occurredAt ?? "");
-        const inactiveAt = deactivated.length ? Date.parse(deactivated[0]!.occurredAt) : -Infinity;
-        if (!Number.isFinite(activeAt) || !(activeAt > inactiveAt)) return null;
-        return await this.getEffectiveLifecycle(orgId, employee.key) === "available" ? employee : null;
-      }));
-      return entries.filter((e): e is AiEmployeeEntry => e != null);
+      const states = await repos.eventLog.listWorkforceLifecycle(orgId);
+      const entries: AiEmployeeEntry[] = [];
+      for (const state of states) {
+        const employee = aiEmployeeRegistry.get(state.employeeKey);
+        if (!employee || employee.lifecycle === "deprecated" || state.deprecated) continue;
+        if (!state.promoted && employee.lifecycle !== "available") continue;
+        const activeAt = Date.parse(state.activatedAt ?? "");
+        const inactiveAt = state.deactivatedAt === null ? -Infinity : Date.parse(state.deactivatedAt);
+        if (Number.isFinite(activeAt) && activeAt > inactiveAt) entries.push(employee);
+      }
+      return entries;
     },
   };
 }
