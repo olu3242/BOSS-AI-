@@ -1,13 +1,34 @@
-import { describe, expect, it, vi, beforeAll } from "vitest";
+import { describe, expect, it, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { aiEmployeeRegistry } from "@boss/registries";
 import { planMultiAgentTask, reflectOnOutcomes } from "@boss/mcp";
 import { createInMemoryContainer } from "../container.js";
 import { createLoopRuntimeService } from "../services/loopRuntimeService.js";
 import { createMultiAgentRuntimeService } from "../services/multiAgentRuntimeService.js";
+import { createBusinessProfileService } from "../services/businessProfileService.js";
+import { createAiWorkforceService } from "../services/aiWorkforceService.js";
+import { runAiEmployeeInference } from "@boss/mcp";
 import type { ToolFabricService } from "../services/toolFabricService.js";
 
 const ORG_ID = "org-multi-agent-test";
-const BIZ_ID = "biz-multi-agent-test";
+vi.mock("@boss/mcp", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@boss/mcp")>(),
+  runAiEmployeeInference: vi.fn(),
+}));
+beforeEach(() => {
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-only");
+  vi.mocked(runAiEmployeeInference).mockResolvedValue({ reasoning: "Test inference", enrichedInput: {}, confidence: "high" } as Awaited<ReturnType<typeof runAiEmployeeInference>>);
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
+
+async function prepareBusiness(repos: ReturnType<typeof createInMemoryContainer>) {
+  const { business } = await createBusinessProfileService(repos).createBusiness({
+    orgId: ORG_ID, name: "Multi Agent Test", industry: "plumbing", employeeCount: 4,
+    annualRevenue: 250000, businessType: "plumbing", yearsOperating: 2, locationCount: 1,
+    businessHours: "Mon-Fri 8am-5pm",
+  });
+  await createAiWorkforceService(repos).activateEmployee(ORG_ID, "test_comms_agent");
+  return business.id;
+}
 
 // Register two test employees in "available" lifecycle for this test suite
 beforeAll(() => {
@@ -145,12 +166,13 @@ describe("MultiAgentReflection (MCP intelligence)", () => {
 describe("MultiAgentRuntimeService — end to end", () => {
   it("delegates task to loop runtime and returns plan + outcomes + reflection", async () => {
     const repos = createInMemoryContainer();
+    const businessId = await prepareBusiness(repos);
     const toolFabric = makeToolFabric();
     const loopRuntime = createLoopRuntimeService(repos, toolFabric);
     const multiAgent = createMultiAgentRuntimeService(repos, loopRuntime);
 
     const result = await multiAgent.delegateTask(
-      ORG_ID, BIZ_ID,
+      ORG_ID, businessId,
       { goal: "Send SMS to customers", requiredCapabilities: ["send_sms"] },
       ["test_comms_agent"]
     );
@@ -164,13 +186,14 @@ describe("MultiAgentRuntimeService — end to end", () => {
 
   it("produces reflection when plan has multiple steps", async () => {
     const repos = createInMemoryContainer();
+    const businessId = await prepareBusiness(repos);
     const toolFabric = makeToolFabric();
     const loopRuntime = createLoopRuntimeService(repos, toolFabric);
     const multiAgent = createMultiAgentRuntimeService(repos, loopRuntime);
 
     // test_comms_agent has send_sms + send_email => 2 steps => reflectionRequired
     const result = await multiAgent.delegateTask(
-      ORG_ID, BIZ_ID,
+      ORG_ID, businessId,
       { goal: "Full communications", requiredCapabilities: [] },
       ["test_comms_agent"]
     );
@@ -182,6 +205,7 @@ describe("MultiAgentRuntimeService — end to end", () => {
 
   it("emits multi_agent domain events to the event bus", async () => {
     const repos = createInMemoryContainer();
+    const businessId = await prepareBusiness(repos);
     const toolFabric = makeToolFabric();
     const loopRuntime = createLoopRuntimeService(repos, toolFabric);
     const multiAgent = createMultiAgentRuntimeService(repos, loopRuntime);
@@ -191,7 +215,7 @@ describe("MultiAgentRuntimeService — end to end", () => {
     repos.eventBus.subscribe("multi_agent.execution.completed", (e) => emittedTypes.push(e.type));
 
     await multiAgent.delegateTask(
-      ORG_ID, BIZ_ID,
+      ORG_ID, businessId,
       { goal: "Event test", requiredCapabilities: ["send_sms"] },
       ["test_comms_agent"]
     );
