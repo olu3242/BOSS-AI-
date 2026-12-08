@@ -65,7 +65,30 @@ async function request<T>(orgId: string, path: string, init?: RequestInit, acces
   return body as T;
 }
 
+export interface VendorRelationship {
+  id: string;
+  buyer_org_id: string;
+  vendor_org_id: string;
+  status: "pending" | "active" | "declined" | "revoked";
+}
+
 export const apiClient = {
+  listVendorRelationships: (orgId: string, accessToken: string, offset = 0) =>
+    request<{ relationships: VendorRelationship[]; limit: number; offset: number }>(
+      orgId, `/vendor-relationships?limit=50&offset=${offset}`, { cache: "no-store" }, accessToken
+    ),
+  inviteVendor: (orgId: string, accessToken: string, vendorOrgId: string) =>
+    request<{ relationship: VendorRelationship }>(orgId, "/vendor-relationships", {
+      method: "POST", body: JSON.stringify({ vendorOrgId })
+    }, accessToken),
+  respondToVendor: (orgId: string, accessToken: string, id: string, accept: boolean) =>
+    request<{ relationship: VendorRelationship }>(orgId, `/vendor-relationships/${encodeURIComponent(id)}/respond`, {
+      method: "POST", body: JSON.stringify({ accept })
+    }, accessToken),
+  revokeVendor: (orgId: string, accessToken: string, id: string) =>
+    request<{ relationship: VendorRelationship }>(orgId, `/vendor-relationships/${encodeURIComponent(id)}/revoke`, {
+      method: "POST"
+    }, accessToken),
   getBusiness: (orgId: string, businessId: string) =>
     request<{ id: string; businessName: string; businessType: string; employeeCount: number; locationCount: number; businessHours: string; yearsOperating: number }>(
       orgId, `/businesses/${businessId}`
