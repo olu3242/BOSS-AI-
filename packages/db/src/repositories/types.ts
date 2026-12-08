@@ -457,6 +457,7 @@ export interface SchedulerJobRepository {
   create(input: Omit<SchedulerJob, "id" | "createdAt" | "updatedAt" | "deletedAt">): Promise<SchedulerJob>;
   findById(orgId: string, id: string): Promise<SchedulerJob | null>;
   updateState(orgId: string, id: string, state: SchedulerJobState, fields?: Partial<Pick<SchedulerJob, "lastRunAt" | "nextRunAt" | "runCount" | "errorMessage">>): Promise<SchedulerJob>;
+  claimDue(orgId: string, id: string, now: string): Promise<SchedulerJob | null>;
   listDuePending(now: string): Promise<SchedulerJob[]>;
   listByBusiness(orgId: string, businessId: string): Promise<SchedulerJob[]>;
   cancel(orgId: string, id: string): Promise<void>;
