@@ -46,6 +46,22 @@ describe("Core harmonization regressions", () => {
     await expect(svc.activateEmployee("org-b", employee.key)).resolves.toMatchObject({ orgId: "org-b" });
   });
 
+  it("excludes deprecated active agents and prevents promotion", async () => {
+    const svc = createAiWorkforceService(createInMemoryContainer());
+    const employee = svc.listByLifecycle("available")[0]!;
+    await svc.activateEmployee("org-a", employee.key);
+    await svc.activateEmployee("org-b", employee.key);
+    await svc.deprecateEmployee("org-a", employee.key);
+    expect((await svc.listActiveForOrg("org-a")).map(e => e.key)).not.toContain(employee.key);
+    expect((await svc.listActiveForOrg("org-b")).map(e => e.key)).toContain(employee.key);
+    await expect(svc.promoteEmployee("org-a", employee.key)).rejects.toThrow("deprecated");
+  });
+
+  it("rejects deactivation of an unknown agent", async () => {
+    const svc = createAiWorkforceService(createInMemoryContainer());
+    await expect(svc.deactivateEmployee("org-a", "nonexistent-agent")).rejects.toThrow("Unknown");
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
