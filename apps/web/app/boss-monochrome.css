@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,400;0,500;1,400&family=Manrope:wght@400;500;600;700&display=swap");
 .bw-landing{--bw-black:#000;--bw-white:#fff;--bw-ink:#171717;--bw-muted:#626262;--bw-line:#dedede;--bw-paper:#f5f5f5;background:var(--bw-white);color:var(--bw-black);font-family:var(--font-dm-sans),sans-serif;overflow:clip}
 .bw-landing *{box-sizing:border-box}.bw-landing a{text-decoration:none}.bw-landing a:focus-visible,.bw-landing button:focus-visible,.bw-landing summary:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 .bw-nav,.bw-footer{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px max(24px,calc((100vw - 1240px)/2));border-bottom:1px solid var(--bw-line)}
@@ -11,3 +12,11 @@
 @supports(animation-timeline:view()){.bw-cascade article{animation:bw-reveal linear both;animation-timeline:view();animation-range:entry 0% entry 90%}@keyframes bw-reveal{from{opacity:.25;translate:0 24px}to{opacity:1;translate:0 0}}}
 @media(max-width:850px){.bw-nav{position:static;flex-wrap:wrap;gap:12px}.bw-nav nav,.bw-actions{gap:12px}.bw-hero{grid-template-columns:1fr;min-height:auto}.bw-cascade,.bw-grid{grid-template-columns:1fr}.bw-cascade article:nth-child(n){transform:none}.bw-footer{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.bw-landing *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.bw-landing{--bw-display:"Bodoni Moda",Didot,Georgia,serif;--bw-body:Manrope,Arial,sans-serif;font-family:var(--bw-body)}
+.bw-landing h1,.bw-landing h2,.bw-brand,.bw-preview h3,.bw-cascade h3{font-family:var(--bw-display);font-weight:400;letter-spacing:-.045em}
+.bw-brand{font-size:36px}.bw-nav,.bw-footer{background:#000;color:#fff;border-color:#333}.bw-nav .bw-button,.bw-dark .bw-button{background:#fff;color:#000;border-color:#fff}.bw-dark .bw-outline{background:transparent;color:#fff;border-color:#888}.bw-button,.bw-outline{border-radius:999px}.bw-dark .bw-lead,.bw-footer p{color:#bdbdbd}
+.bw-hero h1{font-size:clamp(52px,7.5vw,112px);line-height:1.02}.bw-hero h1 em{font-weight:400}.bw-hero{min-height:720px}.bw-orbit{width:100%;max-width:600px;animation:bw-orbit 48s linear infinite}.bw-hero>div{animation:bw-enter .8s ease both}.bw-paper{background:#f5f5f5}.bw-cascade article{border:0;border-top:1px solid #aaa;border-radius:0;padding:32px 0}.bw-cascade h3{font-size:42px}.bw-showcase{max-width:900px;margin:40px auto}.bw-footer .bw-brand{font-size:clamp(44px,10vw,120px)}.bw-footer{align-items:flex-start;flex-direction:column}.bw-section{scroll-margin-top:100px}
+@keyframes bw-orbit{to{transform:rotate(360deg)}}
+@media(max-width:850px){.bw-hero{min-height:auto}.bw-brand{font-size:30px}.bw-hero h1{font-size:clamp(48px,10vw,80px)}}
+@media(prefers-reduced-motion:reduce){.bw-orbit,.bw-hero>div{animation:none!important}}
