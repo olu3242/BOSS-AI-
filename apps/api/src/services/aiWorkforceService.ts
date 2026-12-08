@@ -113,21 +113,21 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       const activatedEvents = await repos.eventLog.listByType("ai_workforce.employee.activated", 500);
       const deactivatedEvents = await repos.eventLog.listByType("ai_workforce.employee.deactivated", 500);
 
-      const activated = new Set(
-        activatedEvents
-          .filter((e) => (e.payload as { orgId?: string }).orgId === orgId)
-          .map((e) => (e.payload as { employeeKey: string }).employeeKey)
-      );
-
-      const deactivated = new Set(
-        deactivatedEvents
-          .filter((e) => (e.payload as { orgId?: string }).orgId === orgId)
-          .map((e) => (e.payload as { employeeKey: string }).employeeKey)
-      );
-
-      for (const key of deactivated) {
-        activated.delete(key);
+      // Resolve the latest observed transition; deactivation wins timestamp ties.
+      const latest = new Map<string, { at: number; active: boolean }>();
+      for (const [events, active] of [[activatedEvents, true], [deactivatedEvents, false]] as const) {
+        for (const event of events) {
+          const payload = event.payload as { orgId?: string; employeeKey?: string };
+          if (payload.orgId !== orgId || !payload.employeeKey) continue;
+          const at = Date.parse(event.occurredAt);
+          if (!Number.isFinite(at)) continue;
+          const previous = latest.get(payload.employeeKey);
+          if (!previous || at > previous.at || (at === previous.at && !active)) {
+            latest.set(payload.employeeKey, { at, active });
+          }
+        }
       }
+      const activated = Array.from(latest).filter(([, state]) => state.active).map(([key]) => key);
 
       const entries = await Promise.all(Array.from(activated).map(async (key) => {
         const employee = aiEmployeeRegistry.get(key);
