@@ -138,6 +138,10 @@ export function createHttpServer(api: Api): Express {
     const { createPostgresVendorRelationshipRepository } = await import("@boss/db");
     return { actor, repo: createPostgresVendorRelationshipRepository() };
   };
+  v1.get("/vendor-relationships", wrap(async req => {
+    const { actor, repo } = await vendorContext(req);
+    return { relationships: await repo.listForActor(actor.userId, actor.orgId) };
+  }));
   v1.post("/vendor-relationships", wrap(async req => {
     const { actor, repo } = await vendorContext(req);
     const vendor = vendorId(req.body?.vendorOrgId);
