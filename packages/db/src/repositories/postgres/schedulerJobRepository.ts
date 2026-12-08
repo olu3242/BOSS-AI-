@@ -112,11 +112,7 @@ export function createPostgresSchedulerJobRepository(): SchedulerJobRepository {
         `SELECT * FROM scheduler_jobs
          WHERE state='pending'
            AND deleted_at IS NULL
-           AND (
-             (last_run_at IS NOT NULL AND next_run_at IS NOT NULL AND next_run_at <= $1)
-             OR
-             (last_run_at IS NULL AND run_at <= $1)
-           )
+           AND COALESCE(next_run_at, run_at) <= $1
          ORDER BY COALESCE(next_run_at, run_at) ASC`,
         [now]
       );
