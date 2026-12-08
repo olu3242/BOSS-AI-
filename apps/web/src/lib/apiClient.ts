@@ -487,14 +487,14 @@ export const apiClient = {
     ),
 
   // Appointments
-  listAppointments: (orgId: string, businessId: string) =>
+  listAppointments: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string; title: string; notes: string | null;
       status: string; startAt: string; endAt: string;
       customerId: string | null; jobId: string | null;
       location: string | null; assignedTo: string | null;
       createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/appointments`),
+    }>>(orgId, `/businesses/${businessId}/appointments`, undefined, accessToken),
 
   createAppointment: (orgId: string, businessId: string, input: {
     title: string; startAt: string; endAt: string;
@@ -525,13 +525,13 @@ export const apiClient = {
     ),
 
   // Invoices
-  listInvoices: (orgId: string, businessId: string) =>
+  listInvoices: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string; invoiceNumber: string; customerId: string; jobId: string | null;
       status: string; subtotalCents: number; taxCents: number; discountCents: number;
       totalCents: number; currency: string; dueAt: string | null;
       sentAt: string | null; paidAt: string | null; createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/invoices`),
+    }>>(orgId, `/businesses/${businessId}/invoices`, undefined, accessToken),
 
   createInvoice: (orgId: string, businessId: string, input: {
     customerId: string; jobId?: string | null;
@@ -563,12 +563,12 @@ export const apiClient = {
     ),
 
   // Payments
-  listPayments: (orgId: string, businessId: string) =>
+  listPayments: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string; customerId: string; invoiceId: string;
       amountCents: number; currency: string; method: string; status: string;
       reference: string | null; notes: string | null; paidAt: string | null; createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/payments`),
+    }>>(orgId, `/businesses/${businessId}/payments`, undefined, accessToken),
 
   createPayment: (orgId: string, businessId: string, input: {
     customerId: string; invoiceId: string; amountCents: number;
@@ -587,12 +587,12 @@ export const apiClient = {
     ),
 
   // Reviews
-  listReviews: (orgId: string, businessId: string) =>
+  listReviews: (orgId: string, businessId: string, accessToken?: string) =>
     request<Array<{
       id: string; customerId: string; jobId: string | null; rating: number;
       title: string | null; body: string | null; status: string; source: string;
       response: string | null; respondedAt: string | null; createdAt: string;
-    }>>(orgId, `/businesses/${businessId}/reviews`),
+    }>>(orgId, `/businesses/${businessId}/reviews`, undefined, accessToken),
 
   createReview: (orgId: string, businessId: string, input: {
     customerId: string; rating: number; jobId?: string | null;
@@ -616,7 +616,7 @@ export const apiClient = {
     ),
 
   // Analytics
-  getBusinessAnalytics: (orgId: string, businessId: string) =>
+  getBusinessAnalytics: (orgId: string, businessId: string, accessToken?: string) =>
     request<{
       revenue: { totalCents: number; paidCents: number; pendingCents: number; overdueCount: number; monthlyTrend: Array<{ month: string; amountCents: number }> };
       jobs: { total: number; completed: number; inProgress: number; completionRate: number; avgDurationMinutes: number | null };
@@ -624,7 +624,7 @@ export const apiClient = {
       customers: { total: number; newThisMonth: number; withOpenInvoices: number };
       reviews: { averageRating: number; total: number; responseRate: number };
       payments: { totalReceivedCents: number; avgDaysToPay: number | null };
-    }>(orgId, `/businesses/${businessId}/analytics`),
+    }>(orgId, `/businesses/${businessId}/analytics`, undefined, accessToken),
 
   // Org-level dashboard summary
   getOrgDashboard: (orgId: string, accessToken?: string) =>
