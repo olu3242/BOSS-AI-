@@ -109,29 +109,16 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       return employee.lifecycle;
     },
 
-    async listActiveForOrg(orgId: string) {
-      const activatedEvents = await repos.eventLog.listByType("ai_workforce.employee.activated", 500, orgId);
-      const deactivatedEvents = await repos.eventLog.listByType("ai_workforce.employee.deactivated", 500, orgId);
-
-      // Resolve the latest observed transition; deactivation wins timestamp ties.
-      const latest = new Map<string, { at: number; active: boolean }>();
-      for (const [events, active] of [[activatedEvents, true], [deactivatedEvents, false]] as const) {
-        for (const event of events) {
-          const payload = event.payload as { orgId?: string; employeeKey?: string };
-          if (payload.orgId !== orgId || !payload.employeeKey) continue;
-          const at = Date.parse(event.occurredAt);
-          if (!Number.isFinite(at)) continue;
-          const previous = latest.get(payload.employeeKey);
-          if (!previous || at > previous.at || (at === previous.at && !active)) {
-            latest.set(payload.employeeKey, { at, active });
-          }
-        }
-      }
-      const activated = Array.from(latest).filter(([, state]) => state.active).map(([key]) => key);
-
-      const entries = await Promise.all(Array.from(activated).map(async (key) => {
-        const employee = aiEmployeeRegistry.get(key);
-        return employee && await this.getEffectiveLifecycle(orgId, key) === "available" ? employee : null;
+    async listActiveForOrg(orgId) {
+      const entries = await Promise.all(aiEmployeeRegistry.list().map(async (employee) => {
+        const [activated, deactivated] = await Promise.all([
+          repos.eventLog.listByType("ai_workforce.employee.activated", 1, orgId, employee.key),
+          repos.eventLog.listByType("ai_workforce.employee.deactivated", 1, orgId, employee.key),
+        ]);
+        const activeAt = Date.parse(activated[0]?.occurredAt ?? "");
+        const inactiveAt = deactivated.length ? Date.parse(deactivated[0]!.occurredAt) : -Infinity;
+        if (!Number.isFinite(activeAt) || !(activeAt > inactiveAt)) return null;
+        return await this.getEffectiveLifecycle(orgId, employee.key) === "available" ? employee : null;
       }));
       return entries.filter((e): e is AiEmployeeEntry => e != null);
     },
