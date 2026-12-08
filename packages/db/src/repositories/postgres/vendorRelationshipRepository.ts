@@ -13,6 +13,16 @@ export interface VendorRelationshipRow {
 
 export function createPostgresVendorRelationshipRepository() {
   return {
+    async listForActor(actorId: string, orgId: string) {
+      return query<VendorRelationshipRow>(
+        `SELECT r.* FROM public.vendor_relationships r
+         WHERE (r.buyer_org_id=$2 OR r.vendor_org_id=$2)
+         AND EXISTS (SELECT 1 FROM public.organization_memberships
+           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin'))
+         ORDER BY r.created_at DESC, r.id DESC LIMIT 200`,
+        [actorId, orgId]
+      );
+    },
     async invite(actorId: string, buyerOrgId: string, vendorOrgId: string) {
       const rows = await query<VendorRelationshipRow>(
         `INSERT INTO public.vendor_relationships (buyer_org_id, vendor_org_id, invited_by)
