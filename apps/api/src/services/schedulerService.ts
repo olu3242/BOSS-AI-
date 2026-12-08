@@ -113,9 +113,10 @@ export function createSchedulerService(
   // Steps are registered once; scheduler re-uses them per workflow key
   workflowStepRegistry: Map<string, StepEntry[]>
 ): SchedulerService {
+  const scopedKey = (orgId: string, businessId: string, workflowKey: string) => JSON.stringify([orgId, businessId, workflowKey]);
   return {
     async scheduleImmediate(orgId, businessId, workflowKey, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       return repos.schedulerJobs.create({
         orgId,
         businessId,
@@ -135,7 +136,7 @@ export function createSchedulerService(
     },
 
     async scheduleDelayed(orgId, businessId, workflowKey, delayMs, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       const runAt = new Date(Date.now() + delayMs).toISOString();
       return repos.schedulerJobs.create({
         orgId,
@@ -156,7 +157,7 @@ export function createSchedulerService(
     },
 
     async scheduleCron(orgId, businessId, workflowKey, cronExpression, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       return repos.schedulerJobs.create({
         orgId,
         businessId,
@@ -191,7 +192,7 @@ export function createSchedulerService(
       let executed = 0;
 
       for (const job of due) {
-        const steps = workflowStepRegistry.get(job.workflowKey);
+        const steps = workflowStepRegistry.get(scopedKey(job.orgId, job.businessId, job.workflowKey));
         if (!steps) {
           await repos.schedulerJobs.updateState(job.orgId, job.id, "failed", {
             errorMessage: `No steps registered for workflow key "${job.workflowKey}"`,
@@ -203,7 +204,10 @@ export function createSchedulerService(
         await repos.schedulerJobs.updateState(job.orgId, job.id, "running");
 
         try {
-          await loopRuntime.execute(job.orgId, job.businessId, job.workflowKey, steps);
+          const result = await loopRuntime.execute(job.orgId, job.businessId, job.workflowKey, steps);
+          if (result.state !== "completed") {
+            throw new Error(`Scheduled workflow ended in state ${result.state}`);
+          }
 
           const newCount = job.runCount + 1;
           const isOneShot = job.maxRuns !== null && newCount >= job.maxRuns;
