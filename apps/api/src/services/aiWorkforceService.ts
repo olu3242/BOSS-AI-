@@ -51,6 +51,7 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
     },
 
     async deactivateEmployee(orgId: string, employeeKey: string) {
+      if (!aiEmployeeRegistry.get(employeeKey)) throw new Error(`Unknown AI employee: ${employeeKey}`);
       await repos.eventBus.publish({
         type: "ai_workforce.employee.deactivated",
         payload: { orgId, employeeKey },
