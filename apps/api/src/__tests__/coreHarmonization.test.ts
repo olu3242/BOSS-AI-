@@ -120,6 +120,22 @@ describe("Core harmonization regressions", () => {
     await expect(svc.activateEmployee("org-a", employee.key)).rejects.toThrow();
   });
 
+  it("retains authorization history during event compaction", async () => {
+    const repos = createInMemoryContainer();
+    const svc = createAiWorkforceService(repos);
+    const employee = svc.listByLifecycle("available")[0]!;
+    const occurredAt = "2000-01-01T00:00:00Z";
+    for (const type of ["ai_workforce.employee.activated", "ai_workforce.employee.deactivated", "ai_workforce.employee.promoted", "ai_workforce.employee.deprecated", "test.expired"]) {
+      await repos.eventLog.append({ type, occurredAt, payload: { orgId: "org-a", employeeKey: employee.key }, orgId: "org-a", correlationId: null, causationId: null });
+    }
+    expect(await repos.eventLog.compact(90, "org-a")).toBe(1);
+    for (const type of ["activated", "deactivated", "promoted", "deprecated"]) {
+      expect(await repos.eventLog.listByType("ai_workforce.employee." + type, 1, "org-a", employee.key)).toHaveLength(1);
+    }
+    expect(await svc.getEffectiveLifecycle("org-a", employee.key)).toBe("deprecated");
+    await expect(svc.activateEmployee("org-a", employee.key)).rejects.toThrow();
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
