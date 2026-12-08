@@ -157,6 +157,7 @@ export function createSchedulerService(
     },
 
     async scheduleCron(orgId, businessId, workflowKey, cronExpression, steps, opts = {}) {
+      if (!computeNextCronRun(cronExpression)) throw new Error("Invalid cron expression or no next occurrence");
       workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       return repos.schedulerJobs.create({
         orgId,
@@ -211,10 +212,11 @@ export function createSchedulerService(
           }
 
           const newCount = job.runCount + 1;
-          const isOneShot = job.maxRuns !== null && newCount >= job.maxRuns;
+          const isOneShot = job.triggerType !== "cron" || (job.maxRuns !== null && newCount >= job.maxRuns);
           let nextRunAt: string | null | undefined = undefined;
           if (!isOneShot && job.cronExpression) {
-            nextRunAt = computeNextCronRun(job.cronExpression) ?? null;
+            nextRunAt = computeNextCronRun(job.cronExpression);
+            if (!nextRunAt) throw new Error("No valid next cron occurrence");
           } else if (isOneShot) {
             nextRunAt = null;
           }
