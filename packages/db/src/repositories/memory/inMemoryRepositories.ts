@@ -959,7 +959,9 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
       let deleted = 0;
       for (let i = entries.length - 1; i >= 0; i--) {
         const e = entries[i]!;
-        if (e.occurredAt < cutoff && (orgId === undefined || e.orgId === orgId)) {
+        if (e.occurredAt < cutoff && (orgId === undefined || e.orgId === orgId) &&
+          !["ai_workforce.employee.activated", "ai_workforce.employee.deactivated",
+            "ai_workforce.employee.promoted", "ai_workforce.employee.deprecated"].includes(e.type)) {
           entries.splice(i, 1);
           deleted++;
         }
