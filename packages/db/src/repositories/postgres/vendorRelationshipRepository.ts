@@ -18,8 +18,9 @@ export function createPostgresVendorRelationshipRepository() {
       return query<VendorRelationshipRow>(
         `SELECT r.* FROM public.vendor_relationships r
          WHERE (r.buyer_org_id=$2 OR r.vendor_org_id=$2)
-         AND EXISTS (SELECT 1 FROM public.organization_memberships
-           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin'))
+         AND EXISTS (SELECT 1 FROM public.organization_memberships m JOIN public.organizations o ON o.id=m.organization_id
+           WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND m.role IN ('owner','admin')
+           AND o.deleted_at IS NULL AND o.status IN ('active','trial'))
          ORDER BY r.created_at DESC, r.id DESC LIMIT $3 OFFSET $4`,
         [actorId, orgId, limit, offset]
       );
@@ -28,9 +29,10 @@ export function createPostgresVendorRelationshipRepository() {
       const rows = await query<VendorRelationshipRow>(
         `INSERT INTO public.vendor_relationships (buyer_org_id, vendor_org_id, invited_by)
          SELECT $2, $3, $1
-         WHERE $2::uuid <> $3::uuid AND EXISTS (
-           SELECT 1 FROM public.organization_memberships
-           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin')
+         WHERE $2::uuid <> $3::uuid AND EXISTS (SELECT 1 FROM public.organizations WHERE id=$3 AND deleted_at IS NULL AND status IN ('active','trial')) AND EXISTS (
+           SELECT 1 FROM public.organization_memberships m JOIN public.organizations o ON o.id=m.organization_id
+           WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND m.role IN ('owner','admin')
+           AND o.deleted_at IS NULL AND o.status IN ('active','trial')
          )
          ON CONFLICT (buyer_org_id, vendor_org_id) DO NOTHING RETURNING *`,
         [actorId, buyerOrgId, vendorOrgId]
@@ -43,8 +45,9 @@ export function createPostgresVendorRelationshipRepository() {
            accepted_by=CASE WHEN $4::boolean THEN $1 ELSE NULL END,
            accepted_at=CASE WHEN $4::boolean THEN now() ELSE NULL END, updated_at=now()
          WHERE id=$3 AND vendor_org_id=$2 AND status='pending' AND EXISTS (
-           SELECT 1 FROM public.organization_memberships
-           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin')
+           SELECT 1 FROM public.organization_memberships m JOIN public.organizations o ON o.id=m.organization_id
+           WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND m.role IN ('owner','admin')
+           AND o.deleted_at IS NULL AND o.status IN ('active','trial')
          ) RETURNING *`,
         [actorId, vendorOrgId, relationshipId, accept]
       );
@@ -54,8 +57,9 @@ export function createPostgresVendorRelationshipRepository() {
       const rows = await query<VendorRelationshipRow>(
         `UPDATE public.vendor_relationships SET status='revoked', revoked_at=now(), updated_at=now()
          WHERE id=$3 AND (buyer_org_id=$2 OR vendor_org_id=$2) AND status IN ('pending','active')
-         AND EXISTS (SELECT 1 FROM public.organization_memberships
-           WHERE user_id=$1 AND organization_id=$2 AND status='active' AND role IN ('owner','admin'))
+         AND EXISTS (SELECT 1 FROM public.organization_memberships m JOIN public.organizations o ON o.id=m.organization_id
+           WHERE m.user_id=$1 AND m.organization_id=$2 AND m.status='active' AND m.role IN ('owner','admin')
+           AND o.deleted_at IS NULL AND o.status IN ('active','trial'))
          RETURNING *`,
         [actorId, orgId, relationshipId]
       );
