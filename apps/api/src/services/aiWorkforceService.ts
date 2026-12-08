@@ -90,8 +90,8 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       if (employee.lifecycle === "deprecated") return "deprecated";
 
       const [promoted, deprecated] = await Promise.all([
-        repos.eventLog.listByType("ai_workforce.employee.promoted", 500),
-        repos.eventLog.listByType("ai_workforce.employee.deprecated", 500),
+        repos.eventLog.listByType("ai_workforce.employee.promoted", 500, orgId),
+        repos.eventLog.listByType("ai_workforce.employee.deprecated", 500, orgId),
       ]);
 
       const forEmployee = (events: typeof promoted) =>
@@ -110,8 +110,8 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
     },
 
     async listActiveForOrg(orgId: string) {
-      const activatedEvents = await repos.eventLog.listByType("ai_workforce.employee.activated", 500);
-      const deactivatedEvents = await repos.eventLog.listByType("ai_workforce.employee.deactivated", 500);
+      const activatedEvents = await repos.eventLog.listByType("ai_workforce.employee.activated", 500, orgId);
+      const deactivatedEvents = await repos.eventLog.listByType("ai_workforce.employee.deactivated", 500, orgId);
 
       // Resolve the latest observed transition; deactivation wins timestamp ties.
       const latest = new Map<string, { at: number; active: boolean }>();
