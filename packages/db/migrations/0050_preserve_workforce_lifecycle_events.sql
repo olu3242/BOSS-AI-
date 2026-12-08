@@ -13,6 +13,9 @@ DECLARE
   v_deleted      integer;
   v_oldest_kept  timestamptz;
 BEGIN
+  IF p_retention_days IS NULL OR p_retention_days < 1 THEN
+    RAISE EXCEPTION 'retention_days must be positive' USING ERRCODE = '22023';
+  END IF;
   v_cutoff := now() - (p_retention_days || ' days')::interval;
 
   IF p_org_id IS NOT NULL THEN
@@ -43,3 +46,16 @@ $$;
 
 COMMENT ON FUNCTION compact_event_log(integer, text) IS
   'Delete expired non-lifecycle events; preserve workforce authorization history. Pass org_id to scope to one tenant; NULL sweeps all orgs. Records audit row in event_log_compaction_runs.';
+
+-- Maintenance is server-side only; do not expose SECURITY DEFINER to client roles.
+REVOKE ALL ON FUNCTION public.compact_event_log(integer, text) FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.compact_event_log(integer, text) FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.compact_event_log(integer, text) FROM authenticated';
+  END IF;
+END;
+$$;
