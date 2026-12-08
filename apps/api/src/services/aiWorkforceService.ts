@@ -90,8 +90,8 @@ export function createAiWorkforceService(repos: RepositoryContainer): AiWorkforc
       if (employee.lifecycle === "deprecated") return "deprecated";
 
       const [promoted, deprecated] = await Promise.all([
-        repos.eventLog.listByType("ai_workforce.employee.promoted", 500, orgId),
-        repos.eventLog.listByType("ai_workforce.employee.deprecated", 500, orgId),
+        repos.eventLog.listByType("ai_workforce.employee.promoted", 1, orgId, employeeKey),
+        repos.eventLog.listByType("ai_workforce.employee.deprecated", 1, orgId, employeeKey),
       ]);
 
       const forEmployee = (events: typeof promoted) =>
