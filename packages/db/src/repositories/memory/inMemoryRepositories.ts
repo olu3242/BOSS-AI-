@@ -942,8 +942,8 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
       entries.push(entry);
       return entry;
     },
-    async listByType(type, limit = 100) {
-      return entries.filter((e) => e.type === type).slice(-limit).reverse();
+    async listByType(type, limit = 100, payloadOrgId) {
+      return entries.filter((e) => e.type === type && (payloadOrgId === undefined || e.payload.orgId === payloadOrgId)).slice(-limit).reverse();
     },
     async listByOrgId(orgId, limit = 200) {
       return entries.filter((e) => e.orgId === orgId).slice(-limit).reverse();
