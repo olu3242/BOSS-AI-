@@ -71,3 +71,5 @@ export * from "./repositories/postgres/lifecyclePolicyRepository.js";
 export * from "./repositories/inMemory/lifecyclePolicyRepository.js";
 export * from "./repositories/postgres/executionMetricsRepository.js";
 export * from "./repositories/postgres/platformSuperAdminRepository.js";
+
+export * from "./repositories/postgres/vendorRelationshipRepository.js";
