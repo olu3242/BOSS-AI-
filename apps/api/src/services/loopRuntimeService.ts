@@ -4,6 +4,7 @@ import { nowIso } from "@boss/shared";
 import type { WorkflowExecution } from "@boss/types";
 import type { RepositoryContainer } from "../container.js";
 import type { ToolFabricService } from "./toolFabricService.js";
+import { createAiWorkforceService } from "./aiWorkforceService.js";
 import { createAiEmployeeExecutionService } from "./aiEmployeeExecutionService.js";
 import { createNotificationService } from "./notificationService.js";
 
@@ -18,6 +19,7 @@ export function createLoopRuntimeService(
 ): LoopRuntimeService {
   const handlers = createTaskHandlerRegistry();
   const aiEmployeeExecution = createAiEmployeeExecutionService(repos);
+  const workforce = createAiWorkforceService(repos);
 
   handlers.register("tool", async (input) => {
     const { orgId, businessId, capabilityKey, roleKey, requestedBy, ...rest } = input as {
@@ -52,6 +54,9 @@ export function createLoopRuntimeService(
     } & Record<string, unknown>;
 
     try {
+      if (await workforce.getEffectiveLifecycle(orgId, employeeKey) === "deprecated") {
+        return { output: null, errorMessage: "AI employee is deprecated for this organization" };
+      }
       // Pre-flight: policy decision (escalate before inference if policy says so)
       const decision = decideAiEmployeeAction({ employeeKey, capabilityKey, requestedBy, input: rest });
 
@@ -78,6 +83,9 @@ export function createLoopRuntimeService(
         return { output: null, errorMessage: result.escalationReason ?? "Escalated by AI employee" };
       }
 
+      if (await workforce.getEffectiveLifecycle(orgId, employeeKey) === "deprecated") {
+        return { output: null, errorMessage: "AI employee was deprecated before tool execution" };
+      }
       const execution = await toolFabric.requestTool(orgId, businessId, {
         ...decision.toolRequest,
         input: result.enrichedInput,
