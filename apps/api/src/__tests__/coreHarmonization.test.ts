@@ -16,6 +16,28 @@ describe("Core harmonization regressions", () => {
     expect((await scheduler.listPending("org-a")).map(j => j.id)).toEqual([own.id]);
   });
 
+  it("keeps same-named workflow definitions isolated across businesses", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "completed" });
+    const scheduler = createSchedulerService(repos, { execute } as unknown as LoopRuntimeService, new Map());
+    const a = [{ stepKey: "a", taskType: "tool" as const, input: {} }];
+    const b = [{ stepKey: "b", taskType: "tool" as const, input: {} }];
+    await scheduler.scheduleImmediate("org-a", "biz-a", "shared", a);
+    await scheduler.scheduleImmediate("org-b", "biz-b", "shared", b);
+    await scheduler.runDue();
+    expect(execute).toHaveBeenCalledWith("org-a", "biz-a", "shared", a);
+    expect(execute).toHaveBeenCalledWith("org-b", "biz-b", "shared", b);
+  });
+
+  it("records unsuccessful scheduled execution as failed", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "failed" });
+    const scheduler = createSchedulerService(repos, { execute } as unknown as LoopRuntimeService, new Map());
+    const job = await scheduler.scheduleImmediate("org-a", "biz-a", "failure", []);
+    await scheduler.runDue();
+    expect((await repos.schedulerJobs.findById("org-a", job.id))?.state).toBe("failed");
+  });
+
   it("rejects activation after tenant-specific deprecation", async () => {
     const svc = createAiWorkforceService(createInMemoryContainer());
     const employee = svc.listByLifecycle("available")[0]!;
