@@ -103,6 +103,23 @@ describe("Core harmonization regressions", () => {
     await expect(svc.activateEmployee("org-a", employee.key)).rejects.toThrow();
   });
 
+  it("preserves deprecation despite 501 other employee events in the same tenant", async () => {
+    const repos = createInMemoryContainer();
+    const svc = createAiWorkforceService(repos);
+    const employee = svc.listByLifecycle("available")[0]!;
+    await svc.deprecateEmployee("org-a", employee.key);
+    for (let i = 0; i < 501; i++) {
+      await repos.eventLog.append({
+        type: "ai_workforce.employee.deprecated",
+        payload: { orgId: "org-a", employeeKey: "other-" + i },
+        occurredAt: new Date().toISOString(),
+        orgId: "org-a", correlationId: null, causationId: null,
+      });
+    }
+    expect(await svc.getEffectiveLifecycle("org-a", employee.key)).toBe("deprecated");
+    await expect(svc.activateEmployee("org-a", employee.key)).rejects.toThrow();
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
