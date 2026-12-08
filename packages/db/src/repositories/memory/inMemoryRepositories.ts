@@ -826,6 +826,14 @@ export function createInMemorySchedulerJobRepository(): SchedulerJobRepository {
       jobs.set(id, updated);
       return updated;
     },
+    async claimDue(orgId, id, now) {
+      const job = jobs.get(id);
+      if (!job || job.orgId !== orgId || job.deletedAt || job.state !== "pending" ||
+          (job.nextRunAt ?? job.runAt) > now) return null;
+      const claimed: SchedulerJob = { ...job, state: "running", updatedAt: new Date().toISOString() };
+      jobs.set(id, claimed);
+      return claimed;
+    },
     async listDuePending(now) {
       return Array.from(jobs.values()).filter((j) => {
         if (j.state !== "pending" || j.deletedAt) return false;
