@@ -27,6 +27,16 @@ function symmetricSecret(): Uint8Array {
   return encoder.encode(secret ?? "dev-only-insecure-secret-do-not-use-in-production");
 }
 
+async function requireActiveMembership(payload: Record<string, unknown>, orgId: string) {
+  const userId = typeof payload.sub === "string" ? payload.sub : undefined;
+  if (!userId) throw new ApiError(403, "missing_sub_claim", "Token does not carry a user identity");
+  const membership = await createPostgresOrganizationRepository().getMembership(userId, orgId);
+  if (!membership || membership.status !== "active") {
+    throw new ApiError(403, "tenant_access_denied", "The user is not an active member of this organization");
+  }
+  return membership;
+}
+
 async function verifyToken(token: string): Promise<Record<string, unknown>> {
   if (JWKS) {
     return (await jwtVerify(token, JWKS)).payload as Record<string, unknown>;
@@ -56,6 +66,7 @@ export async function requireOrgId(req: { header(name: string): string | undefin
 
   const claimedOrgId = payload.org_id;
   if (typeof claimedOrgId === "string" && claimedOrgId.length > 0) {
+    if (process.env.NODE_ENV === "production") await requireActiveMembership(payload, claimedOrgId);
     return claimedOrgId;
   }
 
@@ -111,7 +122,15 @@ export async function requireRole(
   if (typeof rawRole !== "string" || !Object.prototype.hasOwnProperty.call(ROLE_LEVELS, rawRole)) {
     throw new ApiError(403, "invalid_role_claim", "Token does not carry a recognized organization role");
   }
-  const role = rawRole as UserRole;
+  let role = rawRole as UserRole;
+  if (process.env.NODE_ENV === "production") {
+    const membership = await requireActiveMembership(payload, orgId);
+    if (!Object.prototype.hasOwnProperty.call(ROLE_LEVELS, membership.role)) {
+      throw new ApiError(403, "invalid_membership_role", "Organization membership role is invalid");
+    }
+    const currentRole = membership.role as UserRole;
+    if (ROLE_LEVELS[currentRole] < ROLE_LEVELS[role]) role = currentRole;
+  }
   if ((ROLE_LEVELS[role] ?? 0) < (ROLE_LEVELS[minRole] ?? 0)) {
     throw new ApiError(403, "insufficient_role", `This action requires role '${minRole}' or higher`);
   }
