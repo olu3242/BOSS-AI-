@@ -191,7 +191,9 @@ export function createSchedulerService(
       const due = await repos.schedulerJobs.listDuePending(nowIso());
       let executed = 0;
 
-      for (const job of due) {
+      for (const candidate of due) {
+        const job = await repos.schedulerJobs.claimDue(candidate.orgId, candidate.id, nowIso());
+        if (!job) continue;
         const steps = workflowStepRegistry.get(scopedKey(job.orgId, job.businessId, job.workflowKey));
         if (!steps) {
           await repos.schedulerJobs.updateState(job.orgId, job.id, "failed", {
@@ -200,8 +202,6 @@ export function createSchedulerService(
           });
           continue;
         }
-
-        await repos.schedulerJobs.updateState(job.orgId, job.id, "running");
 
         try {
           const result = await loopRuntime.execute(job.orgId, job.businessId, job.workflowKey, steps);
