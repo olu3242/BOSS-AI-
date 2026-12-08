@@ -140,7 +140,15 @@ export function createHttpServer(api: Api): Express {
   };
   v1.get("/vendor-relationships", wrap(async req => {
     const { actor, repo } = await vendorContext(req);
-    return { relationships: await repo.listForActor(actor.userId, actor.orgId) };
+    const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+    const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+    if ((req.query.limit !== undefined && typeof req.query.limit !== "string") ||
+        (req.query.offset !== undefined && typeof req.query.offset !== "string") ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+        !Number.isSafeInteger(offset) || offset < 0) {
+      throw new ApiError(400, "invalid_pagination", "Invalid limit or offset");
+    }
+    return { relationships: await repo.listForActor(actor.userId, actor.orgId, limit, offset), limit, offset };
   }));
   v1.post("/vendor-relationships", wrap(async req => {
     const { actor, repo } = await vendorContext(req);
