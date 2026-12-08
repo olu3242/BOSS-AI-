@@ -1,0 +1,10 @@
+# H03–H06 targeted source audit
+
+Partial audit at c17d09f; auth fix 555bdc1. Not a full inventory or certification.
+
+- H03: packages/registries/src/seed/aiEmployees.ts registers ALICE, MAX, REX, NOVA, FINN, LENA, TESS and more; industry packs also register roles. Do not equate marketing count or six executive IDs with canonical registry count. Existing architecture CAPABILITY_MAP flags WorkflowRuntime/createLoopRuntime overlap; trace callers before consolidation.
+- H04: apps/api/src/services/aiWorkforceService.ts derives lifecycle from globally limited 500-event queries and subtracts all historical deactivations from activations; reactivation can remain invisible and older revocations can disappear. Activation only rejects deprecated seed definitions, not effective lifecycle. Replace with tenant-scoped durable state using existing repository contracts, preserve event audit, test reactivation, revocation and >500 events. packages/loop/src/agentRuntime.ts uses agentRegistry separately from aiEmployeeRegistry and state keyed only by agent ID; reconcile identity mapping and scope activation/execution state by organization before network use.
+- H05: apps/api/src/http/auth.ts defaults missing/unknown role to owner and uses dev secret fallback in production; fixed in 555bdc1, tests pending. Claimed org path does not recheck active membership; role path differs from native-token membership fallback. Verify hook claims and revocation, issuer/audience and tenant authorization; add negative tests. Do not assume live RLS.
+- H06: apps/api/src/services/schedulerService.ts uses process-local workflowStepRegistry keyed only by workflowKey, listPending without businessId calls global due query and filters only state, runDue reads then updates without visible atomic claim. Scope reads immediately, verify durable definition resolution and repository atomic leases; test two workers, restart, cross-tenant same key, retry and duplicate effects. No vendor payments until resolved.
+
+Release remains NO-GO. No fresh test run or hosted verification yet. PR #13 was confirmed mergeable before auth commit; recheck latest head.
