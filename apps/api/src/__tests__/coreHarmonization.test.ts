@@ -7,6 +7,26 @@ import { createAiWorkforceService } from "../services/aiWorkforceService.js";
 import { requireRole } from "../http/auth.js";
 
 describe("Core harmonization regressions", () => {
+  it("rejects direct lifecycle writes after retirement without appending rejected events", async () => {
+    const repos = createInMemoryContainer();
+    const append = (type: string, orgId = "org-a", payloadOrgId = orgId) => repos.eventLog.append({
+      type, orgId, payload: { orgId: payloadOrgId, employeeKey: "test-agent" },
+      occurredAt: new Date().toISOString(),
+    });
+    await append("ai_workforce.employee.deprecated");
+    const results = await Promise.allSettled([
+      append("ai_workforce.employee.activated"),
+      append("ai_workforce.employee.promoted"),
+    ]);
+    expect(results.every(r => r.status === "rejected")).toBe(true);
+    await expect(append("ai_workforce.employee.activated", "org-a", "org-b")).rejects.toThrow("tenant mismatch");
+    expect(await repos.eventLog.listByOrgId("org-a")).toHaveLength(1);
+    await expect(append("ai_workforce.employee.activated", "org-b")).resolves.toBeDefined();
+    expect(await repos.eventLog.listWorkforceLifecycle("org-b")).toEqual([
+      expect.objectContaining({ employeeKey: "test-agent", deprecated: false }),
+    ]);
+  });
+
   it("does not expose another organization's pending jobs", async () => {
     const repos = createInMemoryContainer();
     const loop = { execute: vi.fn() } as unknown as LoopRuntimeService;
