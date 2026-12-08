@@ -157,6 +157,36 @@ describe("Core harmonization regressions", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it("honors a future retry time in due selection and claiming", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "completed" });
+    const scheduler = createSchedulerService(repos, { execute } as unknown as LoopRuntimeService, new Map());
+    const job = await scheduler.scheduleImmediate("org-a", "biz-a", "retry", []);
+    const future = new Date(Date.now() + 60000).toISOString();
+    await repos.schedulerJobs.updateState("org-a", job.id, "pending", { nextRunAt: future });
+    const now = new Date().toISOString();
+    expect(await repos.schedulerJobs.listDuePending(now)).toEqual([]);
+    expect(await repos.schedulerJobs.claimDue("org-a", job.id, now)).toBeNull();
+  });
+
+  it("does not repeat a successful immediate job even with multiple maxRuns", async () => {
+    const repos = createInMemoryContainer();
+    const execute = vi.fn().mockResolvedValue({ state: "completed" });
+    const scheduler = createSchedulerService(repos, { execute } as unknown as LoopRuntimeService, new Map());
+    const job = await scheduler.scheduleImmediate("org-a", "biz-a", "once", [], { maxRuns: 3 });
+    await scheduler.runDue();
+    await scheduler.runDue();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect((await repos.schedulerJobs.findById("org-a", job.id))?.state).toBe("completed");
+  });
+
+  it("rejects invalid cron expressions before persistence", async () => {
+    const repos = createInMemoryContainer();
+    const scheduler = createSchedulerService(repos, { execute: vi.fn() } as unknown as LoopRuntimeService, new Map());
+    await expect(scheduler.scheduleCron("org-a", "biz-a", "invalid", "invalid", [])).rejects.toThrow("Invalid cron");
+    expect(await repos.schedulerJobs.listByBusiness("org-a", "biz-a")).toEqual([]);
+  });
+
   it.each([undefined, "authenticated", "constructor", "unknown"])("rejects invalid role %s", async (role) => {
     const secret = "harmonization-test-secret-000000000000";
     vi.stubEnv("SUPABASE_JWT_SECRET", secret);
