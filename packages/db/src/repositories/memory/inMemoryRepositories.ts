@@ -762,7 +762,8 @@ export function createInMemoryMemoryRecordRepository(): MemoryRecordRepository {
             item.businessId === businessId &&
             item.ownerType === ownerType &&
             item.ownerId === ownerId &&
-            item.key === key
+            item.key === key &&
+            (item.expiresAt === null || Date.parse(item.expiresAt) > Date.now())
         ) ?? null
       );
     },
@@ -772,7 +773,8 @@ export function createInMemoryMemoryRecordRepository(): MemoryRecordRepository {
           item.orgId === orgId &&
           item.businessId === businessId &&
           item.ownerType === ownerType &&
-          item.ownerId === ownerId
+          item.ownerId === ownerId &&
+          (item.expiresAt === null || Date.parse(item.expiresAt) > Date.now())
       );
     },
   };
