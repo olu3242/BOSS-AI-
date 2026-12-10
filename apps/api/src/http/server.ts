@@ -2,7 +2,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { randomUUID } from "node:crypto";
 import type { createApi } from "../index.js";
 import { ApiError } from "./apiError.js";
-import { mintDevToken, requireCronSecret, requireOrgId, requireRole, requireSuperAdmin } from "./auth.js";
+import { mintDevToken, requireCronSecret, requireOrgId, requireRole, requireSuperAdmin, requireVendorActor } from "./auth.js";
 import { requestTracing } from "./telemetry.js";
 import { createRateLimiter } from "./rateLimiter.js";
 import { snapshotToPrometheus } from "./prometheusFormat.js";
@@ -122,6 +122,55 @@ export function createHttpServer(api: Api): Express {
     "/businesses/:businessId",
     wrap(async (req) => api.business.getProfile(await requireOrgId(req), param(req, "businessId")))
   );
+
+  // Vendor network mutations remain disabled until staging certification.
+  const vendorId = (value: unknown): string => {
+    if (typeof value !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+      throw new ApiError(400, "invalid_id", "A UUID is required");
+    }
+    return value;
+  };
+  const vendorContext = async (req: Request) => {
+    if (process.env.BOSS_VENDOR_NETWORK_ENABLED !== "true") {
+      throw new ApiError(503, "vendor_network_disabled", "Vendor network is not enabled");
+    }
+    const actor = await requireVendorActor(req);
+    const { createPostgresVendorRelationshipRepository } = await import("@boss/db");
+    return { actor, repo: createPostgresVendorRelationshipRepository() };
+  };
+  v1.get("/vendor-relationships", wrap(async req => {
+    const { actor, repo } = await vendorContext(req);
+    const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+    const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+    if ((req.query.limit !== undefined && typeof req.query.limit !== "string") ||
+        (req.query.offset !== undefined && typeof req.query.offset !== "string") ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 200 ||
+        !Number.isSafeInteger(offset) || offset < 0) {
+      throw new ApiError(400, "invalid_pagination", "Invalid limit or offset");
+    }
+    return { relationships: await repo.listForActor(actor.userId, actor.orgId, limit, offset), limit, offset };
+  }));
+  v1.post("/vendor-relationships", wrap(async req => {
+    const { actor, repo } = await vendorContext(req);
+    const vendor = vendorId(req.body?.vendorOrgId);
+    if (vendor === actor.orgId) throw new ApiError(400, "self_relationship", "Cannot invite own organization");
+    const relationship = await repo.invite(actor.userId, actor.orgId, vendor);
+    if (!relationship) throw new ApiError(409, "relationship_unavailable", "Relationship cannot be created");
+    return { relationship };
+  }));
+  v1.post("/vendor-relationships/:relationshipId/respond", wrap(async req => {
+    const { actor, repo } = await vendorContext(req);
+    if (typeof req.body?.accept !== "boolean") throw new ApiError(400, "invalid_response", "accept must be boolean");
+    const relationship = await repo.respond(actor.userId, actor.orgId, vendorId(param(req, "relationshipId")), req.body.accept);
+    if (!relationship) throw new ApiError(404, "relationship_unavailable", "Relationship unavailable");
+    return { relationship };
+  }));
+  v1.post("/vendor-relationships/:relationshipId/revoke", wrap(async req => {
+    const { actor, repo } = await vendorContext(req);
+    const relationship = await repo.revoke(actor.userId, actor.orgId, vendorId(param(req, "relationshipId")));
+    if (!relationship) throw new ApiError(404, "relationship_unavailable", "Relationship unavailable");
+    return { relationship };
+  }));
 
   // ── Workflow Sessions ────────────────────────────────────────────────────────
   v1.get(

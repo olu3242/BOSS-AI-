@@ -10,17 +10,17 @@ export const metadata = { title: "Business Health" };
 
 export default async function HealthPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant("/auth/sign-in");
+  const { organization, accessToken } = await requireActiveTenant("/auth/sign-in");
   const orgId = organization.id;
 
   const [businessResult, workspaceResult, constraintsResult, recommendationsResult, healthHistoryResult, kpisResult] =
     await Promise.allSettled([
-      apiClient.getBusiness(orgId, businessId),
-      apiClient.getWorkspace(orgId, businessId),
-      apiClient.getConstraints(orgId, businessId),
-      apiClient.listRecommendations(orgId, businessId),
-      apiClient.getHealthHistory(orgId, businessId),
-      apiClient.getKpis(orgId, businessId),
+      apiClient.getBusiness(orgId, businessId, accessToken),
+      apiClient.getWorkspace(orgId, businessId, accessToken),
+      apiClient.getConstraints(orgId, businessId, accessToken),
+      apiClient.listRecommendations(orgId, businessId, accessToken),
+      apiClient.getHealthHistory(orgId, businessId, accessToken),
+      apiClient.getKpis(orgId, businessId, accessToken),
     ]);
 
   const businessName =

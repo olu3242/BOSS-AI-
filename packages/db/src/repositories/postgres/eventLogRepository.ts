@@ -37,10 +37,22 @@ export function createPostgresEventLogRepository(): EventLogRepository {
       return toEntry(rows[0]!);
     },
 
-    async listByType(type, limit = 100) {
+    async listWorkforceLifecycle(orgId) {
+      const rows = await query<{ employee_key: string; promoted: boolean; deprecated: boolean; activated_at: string | null; deactivated_at: string | null }>(
+        "SELECT employee_key, promoted, deprecated, activated_at, deactivated_at FROM public.workforce_lifecycle_state WHERE org_id = $1",
+        [orgId]
+      );
+      return rows.map(row => ({
+        employeeKey: row.employee_key, promoted: row.promoted, deprecated: row.deprecated,
+        activatedAt: row.activated_at === null ? null : new Date(row.activated_at).toISOString(),
+        deactivatedAt: row.deactivated_at === null ? null : new Date(row.deactivated_at).toISOString(),
+      }));
+    },
+
+    async listByType(type, limit = 100, payloadOrgId, employeeKey) {
       const rows = await query<EventLogRow>(
-        `SELECT * FROM event_log WHERE type = $1 ORDER BY occurred_at DESC LIMIT $2`,
-        [type, limit]
+        `SELECT * FROM event_log WHERE type = $1 AND ($3::text IS NULL OR payload->>'orgId' = $3) AND ($4::text IS NULL OR payload->>'employeeKey' = $4) ORDER BY occurred_at DESC LIMIT $2`,
+        [type, limit, payloadOrgId ?? null, employeeKey ?? null]
       );
       return rows.map(toEntry);
     },

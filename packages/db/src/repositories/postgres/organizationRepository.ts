@@ -102,9 +102,11 @@ export function createPostgresOrganizationRepository(): OrganizationRepository {
         role: OrganizationRole;
         status: OrganizationMembershipRecord["status"];
       }>(
-        `SELECT organization_id, user_id, role, status
-         FROM organization_memberships
-         WHERE user_id = $1 AND organization_id = $2`,
+        `SELECT m.organization_id, m.user_id, m.role, m.status
+         FROM organization_memberships m
+         JOIN organizations o ON o.id = m.organization_id
+         WHERE m.user_id = $1 AND m.organization_id = $2
+           AND o.deleted_at IS NULL AND o.status IN ('active', 'trial')`,
         [userId, orgId],
       );
       const row = rows[0];

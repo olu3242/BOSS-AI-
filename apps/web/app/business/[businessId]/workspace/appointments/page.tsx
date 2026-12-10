@@ -8,14 +8,14 @@ interface Props {
 
 export default async function AppointmentsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let appointments: Awaited<ReturnType<typeof apiClient.listAppointments>> = [];
   let error: string | null = null;
 
   try {
-    appointments = await apiClient.listAppointments(orgId, businessId);
+    appointments = await apiClient.listAppointments(orgId, businessId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load appointments";
   }

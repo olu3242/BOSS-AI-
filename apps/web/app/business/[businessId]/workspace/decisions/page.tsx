@@ -8,14 +8,14 @@ interface Props {
 
 export default async function DecisionsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let decisions: Awaited<ReturnType<typeof apiClient.getDecisions>> = [];
   let error: string | null = null;
 
   try {
-    decisions = await apiClient.getDecisions(orgId, businessId);
+    decisions = await apiClient.getDecisions(orgId, businessId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load decisions.";
   }

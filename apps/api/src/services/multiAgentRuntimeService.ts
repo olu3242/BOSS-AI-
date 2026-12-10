@@ -11,6 +11,7 @@ import { nowIso } from "@boss/shared";
 import type { WorkflowExecution } from "@boss/types";
 import type { RepositoryContainer } from "../container.js";
 import type { LoopRuntimeService } from "./loopRuntimeService.js";
+import { createAiWorkforceService } from "./aiWorkforceService.js";
 
 export interface MultiAgentOutcome {
   workflowExecution: WorkflowExecution;
@@ -38,10 +39,15 @@ export function createMultiAgentRuntimeService(
   repos: RepositoryContainer,
   loopRuntime: LoopRuntimeService
 ): MultiAgentRuntimeService {
+  const workforce = createAiWorkforceService(repos);
   return {
     async delegateTask(orgId, businessId, ctx, employeeKeys) {
       // 1. Plan (MCP intelligence — no execution)
+      if (!await repos.businesses.findById(orgId, businessId)) throw new Error("Business is not authorized for this organization");
+      const active = new Map((await workforce.listActiveForOrg(orgId)).map(e => [e.key, e]));
+      if (employeeKeys.length === 0 || employeeKeys.some(key => !active.has(key))) throw new Error("Multi-agent delegation requires active employees");
       const plan = planMultiAgentTask(ctx, employeeKeys);
+      if (plan.steps.some(step => !employeeKeys.includes(step.employeeKey) || !active.get(step.employeeKey)?.capabilities.includes(step.capabilityKey))) throw new Error("Plan contains unauthorized agent or capability");
 
       await repos.eventBus.publish({
         type: "multi_agent.plan.created",

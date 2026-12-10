@@ -15,6 +15,7 @@ import { runAiEmployeeInference } from "@boss/mcp";
 import { aiEmployeeRegistry, promptRegistry } from "@boss/registries";
 import { nowIso } from "@boss/shared";
 import type { RepositoryContainer } from "../container.js";
+import { createAiWorkforceService } from "./aiWorkforceService.js";
 
 export interface AiEmployeeExecutionInput {
   orgId: string;
@@ -58,6 +59,7 @@ export interface AiEmployeeExecutionService {
 }
 
 export function createAiEmployeeExecutionService(repos: RepositoryContainer): AiEmployeeExecutionService {
+  const workforce = createAiWorkforceService(repos);
   return {
     async getMemoryContext(orgId, businessId, employeeKey) {
       const employee = aiEmployeeRegistry.get(employeeKey);
@@ -100,6 +102,10 @@ export function createAiEmployeeExecutionService(repos: RepositoryContainer): Ai
         throw new Error(`Unknown AI employee: ${employeeKey}`);
       }
 
+      if (!await repos.businesses.findById(orgId, businessId)) throw new Error("Business is not authorized for this organization");
+      if (!employee.capabilities.includes(capabilityKey)) throw new Error("Capability is not registered for this AI employee");
+      if (!(await workforce.listActiveForOrg(orgId)).some(e => e.key === employeeKey)) throw new Error("AI employee is not active for this organization");
+
       // 1. Resolve prompt template
       const promptKey = employee.promptTemplateKey || `${employeeKey}.system`;
       const promptEntry = promptRegistry.get(promptKey);
@@ -116,6 +122,7 @@ export function createAiEmployeeExecutionService(repos: RepositoryContainer): Ai
       let enrichedInput: Record<string, unknown> = taskInput;
       let confidence: "high" | "medium" | "low" = "low";
 
+      let inferenceSucceeded = false;
       if (process.env.ANTHROPIC_API_KEY) {
         const inference = await runAiEmployeeInference(
           {
@@ -133,11 +140,14 @@ export function createAiEmployeeExecutionService(repos: RepositoryContainer): Ai
         });
 
         if (inference) {
+          inferenceSucceeded = true;
           reasoning = inference.reasoning;
           enrichedInput = inference.enrichedInput;
           confidence = inference.confidence;
         }
       }
+
+      if (!inferenceSucceeded) throw new Error("AI inference unavailable; execution blocked");
 
       // 4. Evaluate escalation rules
       const { escalate, reason: escalationReason } = evaluateEscalationRules(

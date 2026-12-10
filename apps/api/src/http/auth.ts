@@ -20,8 +20,21 @@ const JWKS: JWTVerifyGetKey | null = supabaseUrl
   : null;
 
 function symmetricSecret(): Uint8Array {
-  const secret = process.env.SUPABASE_JWT_SECRET ?? "dev-only-insecure-secret-do-not-use-in-production";
-  return encoder.encode(secret);
+  const secret = process.env.SUPABASE_JWT_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("JWT verification secret is not configured");
+  }
+  return encoder.encode(secret ?? "dev-only-insecure-secret-do-not-use-in-production");
+}
+
+async function requireActiveMembership(payload: Record<string, unknown>, orgId: string) {
+  const userId = typeof payload.sub === "string" ? payload.sub : undefined;
+  if (!userId) throw new ApiError(403, "missing_sub_claim", "Token does not carry a user identity");
+  const membership = await createPostgresOrganizationRepository().getMembership(userId, orgId);
+  if (!membership || membership.status !== "active") {
+    throw new ApiError(403, "tenant_access_denied", "The user is not an active member of this organization");
+  }
+  return membership;
 }
 
 async function verifyToken(token: string): Promise<Record<string, unknown>> {
@@ -53,6 +66,7 @@ export async function requireOrgId(req: { header(name: string): string | undefin
 
   const claimedOrgId = payload.org_id;
   if (typeof claimedOrgId === "string" && claimedOrgId.length > 0) {
+    if (process.env.NODE_ENV === "production") await requireActiveMembership(payload, claimedOrgId);
     return claimedOrgId;
   }
 
@@ -82,8 +96,7 @@ export async function requireOrgId(req: { header(name: string): string | undefin
 /**
  * Verifies the token and enforces a minimum role level.
  * Role claim `role` is stamped by the Supabase custom access-token hook
- * (migration 0047_custom_access_token_hook.sql). Defaults to "viewer" when
- * the claim is absent for backwards compatibility with dev tokens.
+ * (migration 0047_custom_access_token_hook.sql). Missing or unrecognized roles are rejected.
  */
 export async function requireRole(
   req: { header(name: string): string | undefined },
@@ -100,13 +113,26 @@ export async function requireRole(
     throw new ApiError(401, "invalid_token", "Token signature is invalid or expired");
   }
 
-  const orgId = payload.org_id;
-  if (typeof orgId !== "string" || orgId.length === 0) {
+  const claimedOrgId = payload.org_id;
+  const orgId = typeof claimedOrgId === "string" && claimedOrgId.length > 0 ? claimedOrgId : req.header("x-organization-id");
+  if (!orgId) {
     throw new ApiError(403, "missing_org_claim", "Token does not carry an org_id claim");
   }
 
-  const rawRole = typeof payload.role === "string" ? payload.role : "owner";
-  const role = (rawRole in ROLE_LEVELS ? rawRole : "owner") as UserRole;
+  const nativeMembership = !claimedOrgId ? await requireActiveMembership(payload, orgId) : null;
+  const rawRole = nativeMembership ? nativeMembership.role : payload.role;
+  if (typeof rawRole !== "string" || !Object.prototype.hasOwnProperty.call(ROLE_LEVELS, rawRole)) {
+    throw new ApiError(403, "invalid_role_claim", "Token does not carry a recognized organization role");
+  }
+  let role = rawRole as UserRole;
+  if (process.env.NODE_ENV === "production") {
+    const membership = nativeMembership ?? await requireActiveMembership(payload, orgId);
+    if (!Object.prototype.hasOwnProperty.call(ROLE_LEVELS, membership.role)) {
+      throw new ApiError(403, "invalid_membership_role", "Organization membership role is invalid");
+    }
+    const currentRole = membership.role as UserRole;
+    if (ROLE_LEVELS[currentRole] < ROLE_LEVELS[role]) role = currentRole;
+  }
   if ((ROLE_LEVELS[role] ?? 0) < (ROLE_LEVELS[minRole] ?? 0)) {
     throw new ApiError(403, "insufficient_role", `This action requires role '${minRole}' or higher`);
   }
@@ -178,4 +204,19 @@ export function requireCronSecret(
   if (provided !== cronSecret) {
     throw new ApiError(401, "invalid_cron_secret", "Invalid CRON_SECRET");
   }
+}
+
+/** Vendor mutations require a verified subject and live membership in every environment. */
+export async function requireVendorActor(req: { header(name: string): string | undefined }): Promise<{ userId: string; orgId: string }> {
+  const header = req.header("authorization");
+  if (!header?.startsWith("Bearer ")) throw new ApiError(401, "missing_token", "Bearer token required");
+  let payload: Record<string, unknown>;
+  try { payload = await verifyToken(header.slice(7)); }
+  catch { throw new ApiError(401, "invalid_token", "Invalid token"); }
+  const orgId = typeof payload.org_id === "string" ? payload.org_id : req.header("x-organization-id");
+  if (!orgId) throw new ApiError(403, "missing_tenant_context", "Organization required");
+  const membership = await requireActiveMembership(payload, orgId);
+  if (membership.role !== "owner" && membership.role !== "admin") throw new ApiError(403, "insufficient_role", "Administrator required");
+  if (payload.org_id && payload.role !== "owner" && payload.role !== "admin") throw new ApiError(403, "insufficient_role", "Administrator token required");
+  return { userId: payload.sub as string, orgId };
 }

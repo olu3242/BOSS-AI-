@@ -8,14 +8,14 @@ interface Props {
 
 export default async function ReviewsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let reviews: Awaited<ReturnType<typeof apiClient.listReviews>> = [];
   let error: string | null = null;
 
   try {
-    reviews = await apiClient.listReviews(orgId, businessId);
+    reviews = await apiClient.listReviews(orgId, businessId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load reviews";
   }

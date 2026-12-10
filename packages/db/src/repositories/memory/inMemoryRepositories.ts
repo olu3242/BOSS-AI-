@@ -762,7 +762,8 @@ export function createInMemoryMemoryRecordRepository(): MemoryRecordRepository {
             item.businessId === businessId &&
             item.ownerType === ownerType &&
             item.ownerId === ownerId &&
-            item.key === key
+            item.key === key &&
+            (item.expiresAt === null || Date.parse(item.expiresAt) > Date.now())
         ) ?? null
       );
     },
@@ -772,7 +773,8 @@ export function createInMemoryMemoryRecordRepository(): MemoryRecordRepository {
           item.orgId === orgId &&
           item.businessId === businessId &&
           item.ownerType === ownerType &&
-          item.ownerId === ownerId
+          item.ownerId === ownerId &&
+          (item.expiresAt === null || Date.parse(item.expiresAt) > Date.now())
       );
     },
   };
@@ -826,12 +828,19 @@ export function createInMemorySchedulerJobRepository(): SchedulerJobRepository {
       jobs.set(id, updated);
       return updated;
     },
+    async claimDue(orgId, id, now) {
+      const job = jobs.get(id);
+      if (!job || job.orgId !== orgId || job.deletedAt || job.state !== "pending" ||
+          (job.nextRunAt ?? job.runAt) > now) return null;
+      const claimed: SchedulerJob = { ...job, state: "running", updatedAt: new Date().toISOString() };
+      jobs.set(id, claimed);
+      return claimed;
+    },
     async listDuePending(now) {
       return Array.from(jobs.values()).filter((j) => {
         if (j.state !== "pending" || j.deletedAt) return false;
         // For cron jobs that have already run once, use nextRunAt as the due-time check
-        if (j.lastRunAt && j.nextRunAt) return j.nextRunAt <= now;
-        return j.runAt <= now;
+        return (j.nextRunAt ?? j.runAt) <= now;
       });
     },
     async listByBusiness(orgId, businessId) {
@@ -931,6 +940,17 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
   const now = () => new Date().toISOString();
   return {
     async append(input) {
+      const lifecycleTypes = ["ai_workforce.employee.activated", "ai_workforce.employee.deactivated", "ai_workforce.employee.promoted", "ai_workforce.employee.deprecated"];
+      if (lifecycleTypes.includes(input.type)) {
+        const org = input.payload.orgId;
+        const employee = input.payload.employeeKey;
+        if (typeof org !== "string" || !org || typeof employee !== "string" || !employee) throw new Error("Invalid workforce lifecycle identity");
+        if (input.orgId != null && input.orgId !== org) throw new Error("Workforce lifecycle tenant mismatch");
+        if (["ai_workforce.employee.activated", "ai_workforce.employee.promoted"].includes(input.type) &&
+            entries.some(e => e.type === "ai_workforce.employee.deprecated" && e.payload.orgId === org && e.payload.employeeKey === employee)) {
+          throw new Error("Deprecated workforce employee cannot be activated or promoted");
+        }
+      }
       const entry: EventLogEntry = {
         id: randomUUID(),
         ...input,
@@ -942,8 +962,25 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
       entries.push(entry);
       return entry;
     },
-    async listByType(type, limit = 100) {
-      return entries.filter((e) => e.type === type).slice(-limit).reverse();
+    async listWorkforceLifecycle(orgId) {
+      const states = new Map<string, { employeeKey: string; promoted: boolean; deprecated: boolean; activatedAt: string | null; deactivatedAt: string | null }>();
+      for (const e of entries) {
+        if (e.payload.orgId !== orgId || (e.orgId !== null && e.orgId !== orgId)) continue;
+        const key = e.payload.employeeKey;
+        if (typeof key !== "string" || !key) continue;
+        if (!["ai_workforce.employee.promoted", "ai_workforce.employee.deprecated", "ai_workforce.employee.activated", "ai_workforce.employee.deactivated"].includes(e.type)) continue;
+        const s = states.get(key) ?? { employeeKey: key, promoted: false, deprecated: false, activatedAt: null, deactivatedAt: null };
+        if (e.type === "ai_workforce.employee.promoted") s.promoted = true;
+        if (e.type === "ai_workforce.employee.deprecated") s.deprecated = true;
+        const at = new Date(e.occurredAt).toISOString();
+        if (e.type === "ai_workforce.employee.activated" && (!s.activatedAt || at > s.activatedAt)) s.activatedAt = at;
+        if (e.type === "ai_workforce.employee.deactivated" && (!s.deactivatedAt || at > s.deactivatedAt)) s.deactivatedAt = at;
+        states.set(key, s);
+      }
+      return [...states.values()];
+    },
+    async listByType(type, limit = 100, payloadOrgId, employeeKey) {
+      return entries.filter((e) => e.type === type && (payloadOrgId === undefined || e.payload.orgId === payloadOrgId) && (employeeKey === undefined || e.payload.employeeKey === employeeKey)).slice(-limit).reverse();
     },
     async listByOrgId(orgId, limit = 200) {
       return entries.filter((e) => e.orgId === orgId).slice(-limit).reverse();
@@ -959,7 +996,9 @@ export function createInMemoryEventLogRepository(): EventLogRepository {
       let deleted = 0;
       for (let i = entries.length - 1; i >= 0; i--) {
         const e = entries[i]!;
-        if (e.occurredAt < cutoff && (orgId === undefined || e.orgId === orgId)) {
+        if (e.occurredAt < cutoff && (orgId === undefined || e.orgId === orgId) &&
+          !["ai_workforce.employee.activated", "ai_workforce.employee.deactivated",
+            "ai_workforce.employee.promoted", "ai_workforce.employee.deprecated"].includes(e.type)) {
           entries.splice(i, 1);
           deleted++;
         }

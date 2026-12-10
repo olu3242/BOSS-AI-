@@ -457,6 +457,7 @@ export interface SchedulerJobRepository {
   create(input: Omit<SchedulerJob, "id" | "createdAt" | "updatedAt" | "deletedAt">): Promise<SchedulerJob>;
   findById(orgId: string, id: string): Promise<SchedulerJob | null>;
   updateState(orgId: string, id: string, state: SchedulerJobState, fields?: Partial<Pick<SchedulerJob, "lastRunAt" | "nextRunAt" | "runCount" | "errorMessage">>): Promise<SchedulerJob>;
+  claimDue(orgId: string, id: string, now: string): Promise<SchedulerJob | null>;
   listDuePending(now: string): Promise<SchedulerJob[]>;
   listByBusiness(orgId: string, businessId: string): Promise<SchedulerJob[]>;
   cancel(orgId: string, id: string): Promise<void>;
@@ -591,9 +592,18 @@ export interface EventLogEntry {
   createdAt: string;
 }
 
+export interface WorkforceLifecycleState {
+  employeeKey: string;
+  promoted: boolean;
+  deprecated: boolean;
+  activatedAt: string | null;
+  deactivatedAt: string | null;
+}
+
 export interface EventLogRepository {
+  listWorkforceLifecycle(orgId: string): Promise<WorkforceLifecycleState[]>;
   append(entry: Omit<EventLogEntry, "id" | "createdAt">): Promise<EventLogEntry>;
-  listByType(type: string, limit?: number): Promise<EventLogEntry[]>;
+  listByType(type: string, limit?: number, payloadOrgId?: string, employeeKey?: string): Promise<EventLogEntry[]>;
   listByOrgId(orgId: string, limit?: number): Promise<EventLogEntry[]>;
   listByCorrelationId(correlationId: string): Promise<EventLogEntry[]>;
   listSince(since: string, limit?: number): Promise<EventLogEntry[]>;

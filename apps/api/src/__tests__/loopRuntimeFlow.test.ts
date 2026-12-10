@@ -25,6 +25,43 @@ async function createTestBusiness(repos: ReturnType<typeof createInMemoryContain
 }
 
 describe("loop runtime flow", () => {
+  it("rejects conflicting tenant context before creating or dispatching a workflow", async () => {
+    const repos = createInMemoryContainer();
+    const business = await createTestBusiness(repos);
+    const handlers = createTaskHandlerRegistry();
+    let calls = 0;
+    handlers.register("manual", async () => { calls++; return { output: null, errorMessage: null }; });
+    const runtime = createLoopRuntime(repos, handlers, createInMemoryEventBus());
+    await expect(runtime.execute(ORG_ID, business.id, "wrong_org", [
+      { stepKey: "one", taskType: "manual", input: { orgId: "other-org" } },
+    ])).rejects.toThrow("tenant context mismatch");
+    await expect(runtime.execute(ORG_ID, business.id, "wrong_business", [
+      { groupKey: "group", parallel: true, steps: [
+        { stepKey: "one", taskType: "manual", input: {} },
+        { stepKey: "two", taskType: "manual", input: { businessId: "other-business" } },
+      ] },
+    ])).rejects.toThrow("tenant context mismatch");
+    expect(calls).toBe(0);
+    expect(await repos.workflowExecutions.listByBusinessId(ORG_ID, business.id)).toHaveLength(0);
+  });
+
+  it("injects authoritative context into concurrent workflows", async () => {
+    const repos = createInMemoryContainer();
+    const handlers = createTaskHandlerRegistry();
+    const observed: unknown[] = [];
+    handlers.register("manual", async input => { observed.push(input); return { output: null, errorMessage: null }; });
+    const runtime = createLoopRuntime(repos, handlers, createInMemoryEventBus());
+    await Promise.all([
+      runtime.execute("org-a", "biz-a", "test", [{ stepKey: "one", taskType: "manual", input: {} }]),
+      runtime.execute("org-b", "biz-b", "test", [{ stepKey: "one", taskType: "manual", input: {} }]),
+    ]);
+    expect(observed).toHaveLength(2);
+    expect(observed).toEqual(expect.arrayContaining([
+      { orgId: "org-a", businessId: "biz-a" },
+      { orgId: "org-b", businessId: "biz-b" },
+    ]));
+  });
+
   it("executes a multi-step workflow end-to-end and emits canonical events", async () => {
     const repos = createInMemoryContainer();
     const business = await createTestBusiness(repos);

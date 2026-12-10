@@ -8,14 +8,14 @@ interface Props {
 
 export default async function AnalyticsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let analytics: Awaited<ReturnType<typeof apiClient.getBusinessAnalytics>> | null = null;
   let error: string | null = null;
 
   try {
-    analytics = await apiClient.getBusinessAnalytics(orgId, businessId);
+    analytics = await apiClient.getBusinessAnalytics(orgId, businessId, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load analytics";
   }

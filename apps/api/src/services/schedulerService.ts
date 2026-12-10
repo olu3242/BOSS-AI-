@@ -113,9 +113,10 @@ export function createSchedulerService(
   // Steps are registered once; scheduler re-uses them per workflow key
   workflowStepRegistry: Map<string, StepEntry[]>
 ): SchedulerService {
+  const scopedKey = (orgId: string, businessId: string, workflowKey: string) => JSON.stringify([orgId, businessId, workflowKey]);
   return {
     async scheduleImmediate(orgId, businessId, workflowKey, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       return repos.schedulerJobs.create({
         orgId,
         businessId,
@@ -129,13 +130,13 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? 1,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
 
     async scheduleDelayed(orgId, businessId, workflowKey, delayMs, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       const runAt = new Date(Date.now() + delayMs).toISOString();
       return repos.schedulerJobs.create({
         orgId,
@@ -150,13 +151,14 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? 1,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
 
     async scheduleCron(orgId, businessId, workflowKey, cronExpression, steps, opts = {}) {
-      workflowStepRegistry.set(workflowKey, steps);
+      if (!computeNextCronRun(cronExpression)) throw new Error("Invalid cron expression or no next occurrence");
+      workflowStepRegistry.set(scopedKey(orgId, businessId, workflowKey), steps);
       return repos.schedulerJobs.create({
         orgId,
         businessId,
@@ -170,7 +172,7 @@ export function createSchedulerService(
         nextRunAt: null,
         runCount: 0,
         maxRuns: opts.maxRuns ?? null,
-        payload: opts.payload ?? {},
+        payload: { ...opts.payload, __bossScheduledSteps: JSON.parse(JSON.stringify(steps)) },
         errorMessage: null,
       });
     },
@@ -183,15 +185,18 @@ export function createSchedulerService(
       const all = businessId
         ? await repos.schedulerJobs.listByBusiness(orgId, businessId)
         : await repos.schedulerJobs.listDuePending(nowIso());
-      return all.filter((j) => j.state === "pending");
+      return all.filter((j) => j.orgId === orgId && j.state === "pending");
     },
 
     async runDue() {
       const due = await repos.schedulerJobs.listDuePending(nowIso());
       let executed = 0;
 
-      for (const job of due) {
-        const steps = workflowStepRegistry.get(job.workflowKey);
+      for (const candidate of due) {
+        const job = await repos.schedulerJobs.claimDue(candidate.orgId, candidate.id, nowIso());
+        if (!job) continue;
+        const snapshot = job.payload.__bossScheduledSteps;
+        const steps = Array.isArray(snapshot) ? snapshot as StepEntry[] : undefined;
         if (!steps) {
           await repos.schedulerJobs.updateState(job.orgId, job.id, "failed", {
             errorMessage: `No steps registered for workflow key "${job.workflowKey}"`,
@@ -200,16 +205,18 @@ export function createSchedulerService(
           continue;
         }
 
-        await repos.schedulerJobs.updateState(job.orgId, job.id, "running");
-
         try {
-          await loopRuntime.execute(job.orgId, job.businessId, job.workflowKey, steps);
+          const result = await loopRuntime.execute(job.orgId, job.businessId, job.workflowKey, steps);
+          if (result.state !== "completed") {
+            throw new Error(`Scheduled workflow ended in state ${result.state}`);
+          }
 
           const newCount = job.runCount + 1;
-          const isOneShot = job.maxRuns !== null && newCount >= job.maxRuns;
+          const isOneShot = job.triggerType !== "cron" || (job.maxRuns !== null && newCount >= job.maxRuns);
           let nextRunAt: string | null | undefined = undefined;
           if (!isOneShot && job.cronExpression) {
-            nextRunAt = computeNextCronRun(job.cronExpression) ?? null;
+            nextRunAt = computeNextCronRun(job.cronExpression);
+            if (!nextRunAt) throw new Error("No valid next cron occurrence");
           } else if (isOneShot) {
             nextRunAt = null;
           }

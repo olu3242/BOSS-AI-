@@ -8,14 +8,14 @@ interface Props {
 
 export default async function WorkflowsPage({ params }: Props) {
   const { businessId } = await params;
-  const { organization } = await requireActiveTenant(`/auth/sign-in`);
+  const { organization, accessToken } = await requireActiveTenant(`/auth/sign-in`);
   const orgId = organization.id;
 
   let executions: Awaited<ReturnType<typeof apiClient.listWorkflowExecutions>> = [];
   let error: string | null = null;
 
   try {
-    executions = await apiClient.listWorkflowExecutions(orgId, businessId);
+    executions = await apiClient.listWorkflowExecutions(orgId, businessId, undefined, accessToken);
   } catch (err) {
     error = err instanceof ApiClientError ? err.body.message : "Failed to load workflows.";
   }
